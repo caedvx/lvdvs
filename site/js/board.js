@@ -1,5 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { NAME, side, toUci } from './coach.js';
+import { GRADES, gradeIcon } from './grade.js';
+import { pieceSrc } from './look.js';
 
 const FILES = 'abcdefgh';
 const svg = (tag, attrs) => {
@@ -32,7 +34,9 @@ export class Board {
     this.say = document.createElement('p');
     this.say.className = 'sr';
     this.say.setAttribute('aria-live', 'assertive');
-    root.append(this.squares, this.layer, this.overlay, this.say);
+    this.badge = document.createElement('div');
+    this.badge.className = 'badge';
+    root.append(this.squares, this.layer, this.overlay, this.badge, this.say);
     this.cells = {};
     for (let i = 0; i < 64; i++) {
       const cell = document.createElement('div');
@@ -66,6 +70,11 @@ export class Board {
     el.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
   }
 
+  // Swaps the piece pictures after the look changes.
+  restyle() {
+    this.pieces.forEach(el => { el.firstChild.src = pieceSrc(el.dataset.piece); });
+  }
+
   flip(to = !this.flipped) {
     this.flipped = to;
     this.label();
@@ -73,8 +82,10 @@ export class Board {
     this.paint();
   }
 
-  set(fen, { last = null, active = false, marks = {}, arrows = [] } = {}) {
+  set(fen, { last = null, active = false, marks = {}, arrows = [], grade = null } = {}) {
     this.closePromotion();
+    this.edit = null;
+    this.grade = last ? grade : null;
     this.chess = new Chess(fen);
     this.active = active;
     this.last = last;
@@ -83,6 +94,25 @@ export class Board {
     this.selected = null;
     const want = new Map();
     for (const row of this.chess.board()) for (const p of row) if (p) want.set(p.square, p.color + p.type.toUpperCase());
+    this.arrange(want, last);
+    this.paint();
+  }
+
+  // Shows any arrangement, legal or not. `onPick` gets each clicked square.
+  arrangeFree(map, onPick) {
+    this.closePromotion();
+    this.chess = new Chess();
+    this.active = false;
+    this.last = this.selected = null;
+    this.marks = {};
+    this.arrows = [];
+    this.edit = { map, onPick };
+    this.grade = null;
+    this.arrange(new Map(Object.entries(map).map(([sq, p]) => [sq, (p < 'a' ? 'w' : 'b') + p.toUpperCase()])), null);
+    this.paint();
+  }
+
+  arrange(want, last) {
     const free = [];
     const next = new Map();
     this.pieces.forEach((el, sq) => {
@@ -93,10 +123,12 @@ export class Board {
       const pick = same.find(([from]) => last && from === last.slice(0, 2)) ?? same[0];
       let el;
       if (pick) { el = pick[1]; free.splice(free.indexOf(pick), 1); } else {
-        el = document.createElement('img');
-        el.src = `vendor/pieces/${piece}.svg`;
-        el.alt = '';
-        el.draggable = false;
+        el = document.createElement('div');
+        const img = new Image();
+        img.src = pieceSrc(piece);
+        img.alt = '';
+        img.draggable = false;
+        el.append(img);
         el.dataset.piece = piece;
         this.layer.append(el);
       }
@@ -105,7 +137,6 @@ export class Board {
     });
     free.forEach(([, el]) => { el.classList.add('gone'); setTimeout(() => el.remove(), 160); });
     this.pieces = next;
-    this.paint();
   }
 
   mark(marks = {}, arrows = []) {
@@ -114,9 +145,35 @@ export class Board {
     this.paint();
   }
 
+  // Adds the grade when it is known, without dropping a picked-up piece.
+  setGrade(grade) {
+    this.grade = this.last ? grade : null;
+    this.stamp();
+  }
+
+  // The grade of the last move: a tint on its squares and a badge on the corner of the piece.
+  stamp() {
+    this.root.classList.toggle('graded', !!this.grade);
+    this.badge.innerHTML = this.grade ? gradeIcon(this.grade) : '';
+    if (!this.grade) return;
+    this.root.style.setProperty('--grade', GRADES[this.grade].color);
+    // Top right like chess.com, unless an arrow runs through that corner.
+    const [x, y] = this.at(this.last.slice(2, 4));
+    const spots = [[0.87, 0.09], [0.13, 0.09], [0.87, 0.87], [0.13, 0.87]].map(([a, b]) => [Math.min(7.8, Math.max(0.2, x + a)), Math.min(7.8, Math.max(0.22, y + b))]);
+    const clear = ([a, b]) => this.arrows.every(({ uci }) => {
+      const [p, q] = [this.at(uci.slice(0, 2)), this.at(uci.slice(2, 4))].map(v => v.map(n => n + 0.5));
+      const d = [q[0] - p[0], q[1] - p[1]], t = Math.max(0, Math.min(1, ((a - p[0]) * d[0] + (b - p[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2)));
+      return Math.hypot(a - p[0] - t * d[0], b - p[1] - t * d[1]) > 0.42;
+    });
+    const [a, b] = spots.find(clear) ?? spots[0];
+    this.badge.style.left = `${a * 12.5}%`;
+    this.badge.style.top = `${b * 12.5}%`;
+  }
+
   paint() {
+    this.stamp();
     const moves = this.selected ? this.chess.moves({ square: this.selected, verbose: true }) : [];
-    const check = this.chess.inCheck() ? this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0] : null;
+    const check = !this.edit && this.chess.inCheck() ? this.chess.findPiece({ type: 'k', color: this.chess.turn() })[0] : null;
     for (const sq in this.cells) {
       const cell = this.cells[sq];
       cell.classList.toggle('last', !!this.last && (sq === this.last.slice(0, 2) || sq === this.last.slice(2, 4)));
@@ -129,7 +186,7 @@ export class Board {
       cell.dataset.mark = this.marks[sq] ?? '';
     }
     this.overlay.replaceChildren(...this.arrows.map(({ uci, kind }) => this.arrow(uci, kind)));
-    this.root.classList.toggle('live', this.active);
+    this.root.classList.toggle('live', this.active || !!this.edit);
   }
 
   arrow(uci, kind) {
@@ -137,8 +194,8 @@ export class Board {
     const [x2, y2] = this.at(uci.slice(2, 4)).map(v => v + 0.5);
     const len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
     const p = (along, across) => `${x1 + dx * along - dy * across},${y1 + dy * along + dx * across}`;
-    const tip = len - 0.1, neck = tip - 0.38;
-    return svg('polygon', { class: kind, points: [p(0.32, 0.075), p(neck, 0.075), p(neck, 0.21), p(tip, 0), p(neck, -0.21), p(neck, -0.075), p(0.32, -0.075)].join(' ') });
+    const tip = len - 0.27, neck = tip - 0.34, from = 0.27;
+    return svg('polygon', { class: kind, points: [p(from, 0.075), p(neck, 0.075), p(neck, 0.21), p(tip, 0), p(neck, -0.21), p(neck, -0.075), p(from, -0.075)].join(' ') });
   }
 
   squareAt(x, y) {
@@ -155,8 +212,9 @@ export class Board {
   down(e) {
     if (e.target.closest('.promote')) return;
     if (this.keyboard) { this.keyboard = false; this.paint(); }
-    if (!this.active || e.button) return;
+    if (e.button) return;
     const sq = this.squareAt(e.clientX, e.clientY);
+    if (this.edit) { if (sq) this.edit.onPick(sq); return; }
     if (!sq) return;
     if (this.selected && sq !== this.selected && !this.own(sq)) { this.attempt(this.selected, sq); return; }
     if (!this.own(sq)) return;
@@ -164,13 +222,14 @@ export class Board {
     this.selected = sq;
     this.paint();
     const el = this.pieces.get(sq);
-    const rect = this.layer.getBoundingClientRect(), cell = rect.width / 8;
+    const rect = this.layer.getBoundingClientRect(), w = rect.width / 8, h = rect.height / 8;
     let moved = false;
     const move = ev => {
       if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
       moved = true;
       el.classList.add('held');
-      el.style.transform = `translate(${ev.clientX - rect.left - cell / 2}px, ${ev.clientY - rect.top - cell / 2}px)`;
+      el.style.transform = `translate(${ev.clientX - rect.left - w / 2}px, ${ev.clientY - rect.top - h / 2}px)`;
+
     };
     const stop = ev => {
       removeEventListener('pointermove', move);
@@ -194,11 +253,13 @@ export class Board {
       const [x, y] = this.at(this.cursor);
       const c = Math.min(7, Math.max(0, x + step[0])), r = Math.min(7, Math.max(0, y + step[1]));
       this.cursor = this.flipped ? FILES[7 - c] + (r + 1) : FILES[c] + (8 - r);
-      const p = this.chess.get(this.cursor);
+      const at = this.pieces.get(this.cursor)?.dataset.piece;
+      const p = at && { color: at[0], type: at[1].toLowerCase() };
       this.say.textContent = `${this.cursor}, ${p ? `${side(p.color)} ${NAME[p.type]}` : 'empty'}`;
     } else if (e.key === 'Enter' || e.key === ' ') {
-      if (!this.active) return;
-      if (this.selected && this.selected !== this.cursor && !this.own(this.cursor)) this.attempt(this.selected, this.cursor);
+      if (this.edit) this.edit.onPick(this.cursor);
+      else if (!this.active) return;
+      else if (this.selected && this.selected !== this.cursor && !this.own(this.cursor)) this.attempt(this.selected, this.cursor);
       else this.selected = this.own(this.cursor) && this.selected !== this.cursor ? this.cursor : null;
     } else return;
     e.preventDefault();
@@ -227,7 +288,7 @@ export class Board {
       const m = options.find(o => o.promotion === type);
       const b = document.createElement('button');
       b.setAttribute('aria-label', `Promote to ${NAME[type]}`);
-      b.innerHTML = `<img src="vendor/pieces/${m.color}${type.toUpperCase()}.svg" alt="">`;
+      b.innerHTML = `<img src="${pieceSrc(m.color + type.toUpperCase())}" alt="">`;
       b.onclick = () => { this.closePromotion(); this.onMove(toUci(m)); };
       box.append(b);
     }

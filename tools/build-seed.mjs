@@ -6,13 +6,14 @@ import { analyseGame, readGame, splitPgn } from '../site/js/study.js';
 const [file, player] = process.argv.slice(2);
 if (!player) { console.error('usage: build-seed.mjs games.pgn player'); process.exit(2); }
 const games = splitPgn(readFileSync(file, 'utf8')).map(p => readGame(p, player)).filter(g => g.me);
+const book = JSON.parse(readFileSync(new URL('../site/data/openings.json', import.meta.url)));
 const jobs = games.map((g, i) => i).sort((a, b) => games[b].moves.length - games[a].moves.length);
 const done = [];
 await Promise.all(Array.from({ length: 6 }, async () => {
   const engine = nodeEngine();
   while (jobs.length) {
     const i = jobs.shift();
-    done[i] = await analyseGame(engine, games[i], { movetime: 150, recheck: 700 });
+    done[i] = await analyseGame(engine, games[i], { movetime: 150, recheck: 700, book });
   }
   engine.quit();
 }));

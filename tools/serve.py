@@ -5,13 +5,17 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+PRIVATE = {'/private/seed.json': 'seed.json', '/private/openrouter.key': 'openrouter.key'}
+HOSTS = {'127.0.0.1:8471', 'localhost:8471'}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split('?')[0].split('#')[0]
         if clean == '/review':
             path = '/index.html'
-        if clean == '/private/seed.json':
-            return os.path.join(ROOT, 'private', 'seed.json')
+        if clean in PRIVATE and self.headers.get('Host') in HOSTS:
+            return os.path.join(ROOT, 'private', PRIVATE[clean])
         return super().translate_path(path)
 
     def end_headers(self):

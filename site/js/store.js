@@ -16,10 +16,23 @@ export function nextDrill(drills, progress, { theme = null, recent = [], now = D
 }
 
 const KEY = 'lvdvs';
-const EMPTY = { player: '', rating: 600, color: 'w', stop: true, progress: {}, games: [], drills: [] };
+const EMPTY = { player: '', elo: 500, color: 'w', stop: true, live: 'grades', habit: '', look: '', progress: {}, games: [], drills: [], notes: {}, set: 0, key: '' };
+
+const byDate = (a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.added ?? 0) - (a.added ?? 0) || (a.id < b.id ? 1 : -1);
+
+// Newest first, within what a browser can hold. The same data always comes out the same.
+export function arrange(data) {
+  const games = [...data.games].sort(byDate).slice(0, 300);
+  const notes = Object.fromEntries(games.filter(g => data.notes[g.id]).slice(0, 120).map(g => [g.id, data.notes[g.id]]));
+  return { ...data, games, notes, drills: [...data.drills].sort(byDate).slice(0, 300) };
+}
 
 export function load() {
-  try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...EMPTY }; }
+  try {
+    const s = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY)) };
+    delete s.rating;
+    return s;
+  } catch { return { ...EMPTY }; }
 }
 
 export function save(state) {

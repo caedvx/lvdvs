@@ -17,7 +17,7 @@ export function readPgn(text, { side = null, player = '' } = {}) {
   const pgn = String(text ?? '').trim();
   if (!pgn) return { error: 'The link has no game in it.' };
   if (pgn.length > MAX_CHARS) return { error: 'The game in this link is too long.' };
-  if (splitPgn(pgn).length > 1) return { error: 'The link holds more than one game. Import the file instead.' };
+  if (splitPgn(pgn).length > 1) return { error: 'The link holds more than one game. Open them one at a time.' };
   const variant = pgn.match(/\[Variant\s+"([^"]*)"\]/i)?.[1];
   if (variant && !/^(standard|chess|from position)$/i.test(variant)) return { error: 'Only standard chess can be reviewed here.' };
   let game;

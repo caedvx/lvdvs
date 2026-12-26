@@ -3,7 +3,10 @@ import { toUci } from './coach.js';
 
 // Maia-3 predicts what a human of a given rating plays. It always sees the
 // board from the mover's side, so Black positions are flipped.
-export const RATINGS = [600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000];
+export const LEVELS = Array.from({ length: 13 }, (_, i) => 400 + i * 100);
+// Maia counts in Lichess ratings. The line was fitted to 420 public chess.com rapid games, 400 to 1600:
+// the setting that best predicts the players' moves and loses as much per move as they do.
+export const maiaRating = elo => Math.round(1.05 * elo + 225);
 const PIECES = 'PNBRQKpnbrqk';
 
 export const flipMove = uci => uci[0] + (9 - uci[1]) + uci[2] + (9 - uci[3]) + (uci[4] ?? '');

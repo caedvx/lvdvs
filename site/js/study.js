@@ -1,6 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { winChance } from './engine.js';
 import { explainMistake, swing, toUci } from './coach.js';
+import { gradeMove, pack, readOpening } from './grade.js';
 
 export const BIG = 15;
 
@@ -14,14 +15,22 @@ export async function evaluate(engine, fen, opts) {
 // Win chance lost by the side that moved, 0 to 100.
 export const loss = (before, after) => Math.max(0, winChance(before.cp) - winChance(-after.cp));
 
-// A big drop in win chance, or a piece thrown away while far ahead.
+// Material the opponent wins at once after a move, when it also costs that much in the engine's eyes.
+export function thrown(uci, before, after, afterFen) {
+  if (uci === before.pv?.[0] || before.cp < -1200 || !after.pv?.length) return 0;
+  const drop = Math.min(before.cp, 2000) - Math.min(-after.cp, 2000);
+  if (drop < 150) return 0;
+  // Scores bunch up in won positions, so a lost rook or queen counts at a smaller drop.
+  const lost = Math.max(0, swing(afterFen, after.pv).first);
+  return drop >= 300 || lost >= 5 ? lost : 0;
+}
+
+// A big drop in win chance, or a piece thrown away while the game is already far one way.
 export function isBigMistake(uci, before, after, afterFen) {
   if (uci === before.pv?.[0]) return false;
   if (loss(before, after) >= BIG) return true;
-  if (before.cp < -300) return false;
-  if (after.mate > 0 && after.mate <= 4) return true;
-  const drop = Math.min(before.cp, 2000) - Math.min(-after.cp, 2000);
-  return drop >= 300 && after.pv?.length > 0 && swing(afterFen, after.pv).first >= 3;
+  if (before.cp >= -300 && after.mate > 0 && after.mate <= 4) return true;
+  return thrown(uci, before, after, afterFen) >= 3;
 }
 
 export function makeDrill(fen, uci, before, after, meta = {}) {
@@ -85,13 +94,42 @@ export function positions(game) {
   return out;
 }
 
-export async function analyseGame(engine, game, { movetime = 120, recheck = 500, onProgress = () => {}, stopped = () => false } = {}) {
+// Names every move the way chess.com does. A best move gets a second look: how good was the next best one?
+async function gradeAll(engine, game, pos, evals, { book, stopped, onProgress }) {
+  const opening = readOpening(pos, book);
+  const grades = [];
+  for (let i = 0; i < game.moves.length; i++) {
+    if (stopped()) return null;
+    if (i < opening.count) { grades.push('book'); continue; }
+    const [before, after, uci] = [evals[i], evals[i + 1], game.moves[i]];
+    let second = null;
+    if (uci === before.pv?.[0] && Math.abs(before.cp) < 3000) second = (await engine.search(pos[i].fen, { movetime: 120, multipv: 2 })).lines[1]?.cp ?? null;
+    grades.push(gradeMove({ fen: pos[i].fen, uci, before, after, second, last: game.moves[i - 1] ?? null,
+      gift: i ? loss(evals[i - 1], before) : 0, slip: isBigMistake(uci, before, after, pos[i + 1].fen), thrown: thrown(uci, before, after, pos[i + 1].fen) }));
+    onProgress((i + 1) / game.moves.length);
+  }
+  return { grades: pack(grades), opening: opening.name };
+}
+
+// Grades for a game that was analysed before grades existed. Its drills stay as they are.
+export async function gradeGame(engine, game, { movetime = 80, book = null, stopped = () => false, onProgress = () => {} } = {}) {
+  const pos = positions(game), evals = [];
+  for (let i = 0; i < pos.length; i++) {
+    if (stopped()) return null;
+    evals.push(await evaluate(engine, pos[i].fen, { movetime }));
+    onProgress(((i + 1) / pos.length) * 0.7);
+  }
+  for (const d of game.drills) { evals[d.ply] = d.before; evals[d.ply + 1] = d.after; }
+  return gradeAll(engine, game, pos, evals, { book, stopped, onProgress: p => onProgress(0.7 + p * 0.3) });
+}
+
+export async function analyseGame(engine, game, { movetime = 120, recheck = 500, book = null, onProgress = () => {}, stopped = () => false } = {}) {
   const pos = positions(game);
   const evals = [];
   for (let i = 0; i < pos.length; i++) {
     if (stopped()) return null;
     evals.push(await evaluate(engine, pos[i].fen, { movetime }));
-    onProgress((i + 1) / pos.length);
+    onProgress(((i + 1) / pos.length) * 0.8);
   }
   const drills = [];
   for (let i = 0; i < game.moves.length; i++) {
@@ -107,5 +145,6 @@ export async function analyseGame(engine, game, { movetime = 120, recheck = 500,
       ply: i, last: i ? game.moves[i - 1] : null, against: game.me === 'w' ? game.black : game.white, date: game.date }));
   }
   const chance = evals.map((e, i) => Math.round(winChance(pos[i].fen.split(' ')[1] === 'w' ? e.cp : -e.cp)));
-  return { ...game, chance, drills };
+  const graded = await gradeAll(engine, game, pos, evals, { book, stopped, onProgress: p => onProgress(0.8 + p * 0.2) });
+  return graded && { ...game, chance, drills, ...graded };
 }

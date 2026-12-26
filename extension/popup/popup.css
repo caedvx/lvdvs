@@ -16,3 +16,4 @@ input[aria-invalid=true] { border-color: var(--amber); }
 .warn { padding: 12px; border-radius: 8px; background: #e5ad521f; }
 button { height: 32px; border: 1px solid #ffffff38; border-radius: 8px; background: #2f3135; color: var(--text); font: 600 13px Geist, system-ui, sans-serif; cursor: pointer; } button:hover { background: #3a3d42; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.note { color: var(--dim); font-size: 12px; margin-top: -8px; }

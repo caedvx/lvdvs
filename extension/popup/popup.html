@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LVDVS Review</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <h1>LVDVS Review</h1>
+  <section id="access" class="warn" hidden>
+    <p>The extension can't see chess.com yet, so Game Review opens there as usual.</p>
+    <button id="grant">Allow chess.com access</button>
+  </section>
+  <label class="switch"><span>Open Game Review in LVDVS</span><input type="checkbox" id="redirect"></label>
+  <section>
+    <label for="player">Your chess.com name</label>
+    <input id="player" autocomplete="off" spellcheck="false" placeholder="Turns the board to your side">
+  </section>
+  <section>
+    <label for="app">LVDVS address</label>
+    <input id="app" autocomplete="off" spellcheck="false">
+    <p id="appError" class="error" hidden>Use an https address, or http://127.0.0.1 on this computer.</p>
+  </section>
+</body>
+</html>

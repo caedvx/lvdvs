@@ -1,0 +1,80 @@
+import { Chess } from '../vendor/chess.js';
+import { toUci } from './coach.js';
+
+// Maia-3 predicts what a human of a given rating plays. It always sees the
+// board from the mover's side, so Black positions are flipped.
+export const RATINGS = [600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000];
+const PIECES = 'PNBRQKpnbrqk';
+
+export const flipMove = uci => uci[0] + (9 - uci[1]) + uci[2] + (9 - uci[3]) + (uci[4] ?? '');
+const swapCase = c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
+
+export function boardTokens(fen) {
+  const [placement, turn] = fen.split(' ');
+  const flip = turn === 'b';
+  const out = new Float32Array(64 * 12);
+  placement.split('/').forEach((row, r) => {
+    let file = 0;
+    for (const c of row) {
+      if (c >= '1' && c <= '8') { file += Number(c); continue; }
+      const rank = flip ? r : 7 - r;
+      out[(rank * 8 + file) * 12 + PIECES.indexOf(flip ? swapCase(c) : c)] = 1;
+      file += 1;
+    }
+  });
+  return out;
+}
+
+export function moveOdds(fen, logits, index) {
+  const chess = new Chess(fen);
+  const flip = chess.turn() === 'b';
+  const moves = chess.moves({ verbose: true }).map(m => {
+    const uci = toUci(m);
+    return { uci, logit: logits[index[flip ? flipMove(uci) : uci]] };
+  });
+  const top = Math.max(...moves.map(m => m.logit));
+  const sum = moves.reduce((s, m) => s + Math.exp(m.logit - top), 0);
+  return moves.map(m => ({ uci: m.uci, p: Math.exp(m.logit - top) / sum })).sort((a, b) => b.p - a.p);
+}
+
+// Picks as often as real players do, minus the rare moves at the far tail.
+export function pickMove(odds, random = Math.random, keep = 0.95) {
+  const pool = [];
+  let sum = 0;
+  for (const o of odds) {
+    pool.push(o);
+    sum += o.p;
+    if (sum >= keep) break;
+  }
+  let at = random() * sum;
+  for (const o of pool) if ((at -= o.p) <= 0) return o.uci;
+  return pool[0].uci;
+}
+
+export class Maia {
+  constructor() {
+    this.waiting = new Map();
+    this.id = 0;
+    this.index = fetch('vendor/maia/moves.json').then(r => r.json());
+    this.worker = new Worker('js/maia-worker.js');
+    this.worker.onmessage = ({ data }) => {
+      const job = this.waiting.get(data.id);
+      this.waiting.delete(data.id);
+      if (data.error) job?.reject(new Error(data.error));
+      else job?.resolve(data.logits);
+    };
+    this.worker.onerror = () => {
+      this.waiting.forEach(job => job.reject(new Error('The opponent could not start.')));
+      this.waiting.clear();
+    };
+  }
+
+  async odds(fen, rating, against) {
+    const index = await this.index;
+    const logits = await new Promise((resolve, reject) => {
+      this.waiting.set(++this.id, { resolve, reject });
+      this.worker.postMessage({ id: this.id, tokens: boardTokens(fen), rating, against });
+    });
+    return moveOdds(fen, logits, index);
+  }
+}

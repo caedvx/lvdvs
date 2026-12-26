@@ -1,0 +1,6 @@
+node_modules/
+private/
+web-ext-artifacts/
+.amo-keys
+.amo-upload-uuid
+.superpowers/

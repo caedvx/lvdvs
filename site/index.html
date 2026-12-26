@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LVDVS</title>
+<link rel="icon" href="vendor/pieces/wN.svg">
+<link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <h1>LVDVS</h1>
+  <nav class="tabs" role="tablist" aria-label="Mode">
+    <button role="tab" id="tab-play" data-mode="play" aria-selected="true">Play</button>
+    <button role="tab" id="tab-drills" data-mode="drills" aria-selected="false">Drills <span id="due" class="count"></span></button>
+    <button role="tab" id="tab-review" data-mode="review" aria-selected="false">Review</button>
+  </nav>
+</header>
+<main>
+  <section class="stage" aria-label="Chess board">
+    <div class="bar" id="bar" role="img" aria-label="Win chance"><i></i></div>
+    <div class="slab"><div id="board"></div></div>
+  </section>
+  <aside class="panel" id="panel" aria-live="polite"><div class="coach"><h2 id="boot">Loading</h2><p id="boot-why"></p></div></aside>
+</main>
+<footer><a href="https://github.com/caedvx/lvdvs">Source code</a>, AGPL-3. Uses Stockfish and Maia-3, both GPL-3. Everything runs in your browser.</footer>
+<input type="file" id="file" accept=".pgn,.json" hidden>
+<script>
+  function bootFailed(why) {
+    if (!document.getElementById('boot')) return;
+    document.getElementById('boot').textContent = 'LVDVS could not start.';
+    document.getElementById('boot-why').textContent = why + ' An ad blocker may have stopped one of its files: turn it off for this page, then reload.';
+  }
+  addEventListener('error', function (e) { bootFailed(e.message || 'A file did not load.'); }, true);
+  addEventListener('unhandledrejection', function (e) { bootFailed(String(e.reason)); });
+</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"name":"lvdvs","private":true,"license":"AGPL-3.0-or-later","type":"module","scripts":{"test":"node --test tests/","seed":"node tools/build-seed.mjs"}}

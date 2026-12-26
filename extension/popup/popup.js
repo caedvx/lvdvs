@@ -2,7 +2,7 @@ import { HOST, cleanApp, getSettings } from '../src/settings.js';
 
 const $ = id => document.getElementById(id);
 let settings = await getSettings();
-$('redirect').checked = settings.redirect;
+$('takeOver').checked = settings.takeOver;
 $('player').value = settings.player;
 $('app').value = settings.app;
 
@@ -10,7 +10,7 @@ async function update(patch) {
   settings = { ...settings, ...patch };
   await browser.storage.local.set({ settings });
 }
-$('redirect').addEventListener('change', e => update({ redirect: e.target.checked }));
+$('takeOver').addEventListener('change', e => update({ takeOver: e.target.checked }));
 $('player').addEventListener('input', e => update({ player: e.target.value.trim() }));
 $('app').addEventListener('input', e => {
   const app = cleanApp(e.target.value);

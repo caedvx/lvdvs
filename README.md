@@ -13,7 +13,7 @@ A chess trainer that runs entirely in your browser. Play a human-like opponent, 
 - **Moves graded like chess.com:** brilliant to blunder, in the same colours, on the board, in the move list and in a report. Loss bands follow chess.com's published ones; a lost queen or rook counts as a blunder even in a decided game. Grades will not always match chess.com's.
 - **Habits:** the coach finds the mistake you repeat most, asks about it before your moves, names it when it happens again and collects its drills.
 - **Moves explained by a language model (optional):** the key moves or all of them; with an OpenRouter key, a language model writes a short coach text for each move. With credit on the key a game costs about 0.2 cents; without credit it uses free models, which are slower and often busy. They get only facts from the engine and the board, and sentences naming a move, piece or square that is not there are dropped. The text can still be wrong. Moves and positions go to OpenRouter; player names do not. Everyone uses their own key; it is kept in your browser and sent only to OpenRouter.
-- **Extension:** opens chess.com's Game Review here, with the same game loaded. Hold Ctrl while clicking for chess.com's own review. With the redirect off, a "Review in LVDVS" button appears beside theirs instead.
+- **Extension:** adds an "LVDVS Game Review" button beside chess.com's Game Review, which opens the same game here. chess.com's button keeps working; a switch in the popup makes it open LVDVS too.
 
 ## Run
 

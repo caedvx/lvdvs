@@ -1,4 +1,4 @@
-export const DEFAULTS = { redirect: true, player: '', app: 'https://lvdvs.caedvx.com' };
+export const DEFAULTS = { takeOver: false, player: '', app: 'https://lvdvs.caedvx.com' };
 export const HOST = { origins: ['https://www.chess.com/*'] };
 
 export async function getSettings() {

@@ -814,6 +814,19 @@ const review = {
       .sort((a, b) => slips.has(b) - slips.has(a) || jump(b) - jump(a)).slice(0, 22).sort((a, b) => a - b);
   },
 
+  // Where the click-through stands: the key moves before and after the one on the board.
+  tour() {
+    const g = this.data, keys = g?.chance && this.grading !== g.id ? this.keyMoves(g) : [];
+    const at = this.ply - (this.ahead && g.drills.some(d => d.ply === this.ply) ? 0 : 1);
+    return { keys, on: keys.indexOf(at), prev: keys.findLast(i => i < at), next: keys.find(i => i > at) };
+  },
+  stepper() {
+    const { keys, on, prev, next } = this.tour();
+    if (!keys.length) return '';
+    const total = `${keys.length} key move${keys.length > 1 ? 's' : ''}`;
+    return `<div class="tour" role="group" aria-label="Key moves"><button class="btn" data-act="prev" title="P" ${prev == null ? 'disabled' : ''}>Previous</button><span role="status">${on < 0 ? total : `Key move ${on + 1} of ${keys.length}`}</span><button class="btn main" data-act="next" title="N" ${next == null ? 'disabled' : ''}>${this.ply ? 'Next' : 'Start'}</button></div>`;
+  },
+
   // Fills in the grades of a game analysed before they existed.
   async grade(g) {
     if (this.grading === g.id) return;
@@ -975,6 +988,7 @@ const review = {
         <path class="area" d="M0,104L${xy.join('L')}L380,104Z"/><line class="mid" x1="0" x2="380" y1="54" y2="54"/><path class="line" d="M${xy.join('L')}"/></svg>
         <u style="left:${(this.ply / n) * 100}%"></u>${this.moments.map(m => `<i style="left:${(m.ply / n) * 100}%;top:${((104 - mine[m.ply]) / 108) * 100}%"></i>`).join('')}</div>
       <div class="axis"><span>Your win chance</span><span>Move ${moveNo(g.pos.at(-2)?.fen ?? at.fen)}</span></div>` : `<p id="working" class="working" role="status">Finding the key moments, ${g.progress ?? 0}%</p>`}
+      ${this.stepper()}
       ${this.moments.length ? `<div class="moments">${this.moments.map(m => `<button data-act="moment" data-ply="${m.ply}" aria-pressed="${m === slip}">${grades ? gradeIcon(grades[m.ply]) : ''}<b>${no(m.fen)} ${esc(m.playedSan)}</b>${m.loss >= 10 ? `<span>−${m.loss}%</span>` : ''}</button>`).join('')}</div>` : g.chance ? '<p class="quiet none">No big mistakes in this game.</p>' : ''}
       ${this.asking ? this.form() : this.error ? `<p class="quiet none" role="status">${esc(this.error)}</p>` : ''}</div>
       <div class="said">${said}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
@@ -1051,6 +1065,7 @@ const review = {
 
   act(name, el) {
     if (name === 'dismiss') { this.notice = null; this.enter(); }
+    if (name === 'next' || name === 'prev') { const to = this.tour()[name]; if (to != null) this.browse(to + 1); }
     if (name === 'moment') { walk.close(); this.ply = Number(el.dataset.ply); this.ahead = true; this.show(); }
     if (name === 'from') play.begin(walk.step?.fen ?? this.data.pos[this.ply].fen, this.data.me, { mode: 'review', id: this.id, ply: this.ply });
     if (name === 'explain') this.explain(this.data);
@@ -1110,6 +1125,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') modes[mode].arrow?.(1);
   else if (e.key === 'h') (panel.querySelector('[data-act=step], [data-act=solve]') ?? panel.querySelector('[data-act=hint]'))?.click();
   else if (e.key === 'n') panel.querySelector('[data-act=next]')?.click();
+  else if (e.key === 'p') panel.querySelector('[data-act=prev]')?.click();
 });
 engine.failed.then(() => draw(coach({ tag: 'Engine stopped', tone: 'danger', title: 'The chess engine could not start.', text: ['Start the app with ./lvdvs instead of opening the file directly, then reload.'] })));
 

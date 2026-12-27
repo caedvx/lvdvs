@@ -154,6 +154,7 @@ select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edg
 .moments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 12px; }
 .moments button { display: flex; gap: 6px; align-items: center; height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r); background: var(--control); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .moments button:hover { background: #29292c; } .moments [aria-pressed=true] { background: var(--s3); border-color: var(--edge-hi); }
+.tour { display: grid; grid-template-columns: 104px 1fr 104px; align-items: center; margin-top: 12px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; } .tour + .moments { margin-top: 8px; }
 .moments b { font-weight: 600; flex: 1; text-align: left; } .moments span { color: var(--amber); font-variant-numeric: tabular-nums; } .none { margin-top: 10px; }
 .said { padding: 16px 20px 14px; border-bottom: 1px solid var(--hair); } .said h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; } .said h2 .grade { width: 24px; height: 24px; } .said h2 span { flex: 1; } .said em { font-style: normal; } .said small { font: 600 13px/1.5 Geist, sans-serif; color: var(--dim); } .said p { margin-top: 4px; font-size: 15px; color: var(--dim); text-wrap: pretty; }
 /* coach text */

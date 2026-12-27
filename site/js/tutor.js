@@ -8,7 +8,7 @@ import { evaluate, loss, positions } from './study.js';
 const API = 'https://openrouter.ai/api/v1';
 
 const other = c => (c === 'w' ? 'b' : 'w');
-const flip = fen => {
+export const flip = fen => {
   const f = fen.split(' ');
   f[1] = other(f[1]);
   f[3] = '-';
@@ -16,7 +16,7 @@ const flip = fen => {
 };
 
 // The opponent's reply is skipped, so the engine shows what the mover is aiming at.
-async function threatAfter(engine, fen) {
+export async function threatAfter(engine, fen) {
   const chess = new Chess(fen);
   if (chess.inCheck() || chess.isGameOver()) return null;
   try { return await evaluate(engine, flip(fen), { movetime: 50 }); } catch { return null; }
@@ -67,7 +67,7 @@ const KIND = Object.fromEntries(Object.entries(NAME).map(([k, v]) => [v, k]));
 const PIECE = '(pawn|knight|bishop|rook|queen|king)';
 
 // Drops every sentence that names a move, piece or square the position does not have.
-export function verify(text, facts, fen, next, me) {
+export function verify(text, facts, fen, next, me, least = 25) {
   if (typeof text !== 'string') return '';
   const known = JSON.stringify(facts);
   const boards = [new Chess(fen), new Chess(next)];
@@ -88,7 +88,7 @@ export function verify(text, facts, fen, next, me) {
     return true;
   };
   const kept = text.replace(/\s+/g, ' ').trim().slice(0, 700).split(/(?<=[.!?])\s+/).filter(honest).join(' ');
-  return kept.length >= 25 ? kept : '';
+  return kept.length >= least ? kept : '';
 }
 
 export function readAnswer(text) {

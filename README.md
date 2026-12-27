@@ -28,6 +28,8 @@ npm test
 
 Free AI reviews are off unless the Pages project has a D1 database bound as `DB` (`functions/schema.sql`) and a secret `OPENROUTER_KEY`. Limits: 3 a month for each visitor, 50 a day in total.
 
+Coached games, where the coach talks with you while you play the bot, are in testing. On the hosted site they need a member code (`functions/api/live.js`); a copy you run yourself has them once you add a key.
+
 ## How strong is the opponent?
 
 Maia-3 counts in Lichess ratings, which run higher than chess.com's. The scale was fitted to 420 public 10-minute games, 60 for each chess.com rating from 400 to 1600, 200 positions each. Two things were compared at every Maia setting: how well it predicts the move the player made, and how much win chance it gives away per move.

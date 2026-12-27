@@ -12,8 +12,9 @@ import { comment, greet, repeated, say } from './talk.js';
 import { costOf, money, newRun } from './costs.js';
 import { AiPanel } from './ai-panel.js';
 import { offerExtension } from './get-extension.js';
+import { askFacts, readTalk, talk, turnFacts } from './teach.js';
 import { Walk } from './walk.js';
-import { NAME, THEMES, VALUE, explainMistake, hintFor, side, toMove } from './coach.js';
+import { NAME, THEMES, VALUE, explainMistake, hintFor, loose, side, toMove } from './coach.js';
 import { analyseGame, evaluate, gradeGame, isBigMistake, loss, makeDrill, paceText, positions, readGame, spent, thrown } from './study.js';
 import { readLink } from './intake.js';
 import { GAPS, arrange, load, nextDrill, save, schedule } from './store.js';
@@ -31,6 +32,8 @@ const atHome = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const seed = (atHome ? await fetch('private/seed.json').then(r => (r.ok ? r.json() : [])).catch(() => []) : []).map((g, i) => ({ ...g, added: g.added ?? i + 1 })).reverse();
 const localKey = (atHome ? await fetch('private/openrouter.key').then(r => (r.ok ? r.text() : '')).catch(() => '') : '').trim();
 const apiKey = () => store.key || (/^sk-or-[\w-]+$/.test(localKey) ? localKey : '');
+// Coached games are for members, and for the copy on this computer.
+const member = () => !!store.member || (atHome && !!apiKey());
 const book = fetch('data/openings.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -234,17 +237,19 @@ const play = {
 
   drawSetup() {
     const colors = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
+    const coached = member() && store.coached;
     const set = [store.stop ? 'stops big mistakes' : 'no warnings', { off: 'no feedback', grades: 'grades moves', ai: 'grades moves with AI' }[store.live]];
     draw(`<div class="setup"><h2 class="caps">New game</h2>
       <div class="field"><b>Your side</b><div class="seg">${colors.map(([c, l]) => `<button data-act="color" data-color="${c}" aria-pressed="${store.color === c}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="big"><b id="rl">Opponent, chess.com rating</b><strong class="num" id="rating">${store.elo}</strong></div>
         <input type="range" id="range" aria-labelledby="rl" min="${LEVELS[0]}" max="${LEVELS.at(-1)}" step="100" value="${store.elo}">
         <p class="quiet">Plays like people with this rating, mistakes included.</p></div>
+      ${member() ? `<div class="field"><b>Coach</b><div class="seg">${[['', 'Quiet'], ['1', 'Teaches as you play']].map(([k, l]) => `<button data-act="coached" data-coached="${k}" aria-pressed="${store.coached === !!k}">${l}</button>`).join('')}</div>${store.coached ? '<p class="quiet">Talks you through every move, stops big mistakes and answers your questions.</p>' : ''}</div>` : ''}
       ${this.habits()}
-      <details class="more"><summary><b>Options</b><span class="quiet">Coach ${set.join(', ')}</span></summary>
-        <label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
+      <details class="more"><summary><b>Options</b><span class="quiet">${coached ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
+        ${coached ? '' : `<label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
         <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
-        ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds, about $0.001 a game.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>
+        ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds, about $0.001 a game.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>`}
         <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div>
       </details></div><div class="foot"><button class="btn plain" data-act="${this.parked ? 'resume' : 'edit'}">${this.parked ? 'Unfinished game' : 'Set up a position'}</button><button class="btn main" data-act="start">Start game</button></div>`);
   },
@@ -300,7 +305,7 @@ const play = {
   // Starts from any position. `from` remembers where to go back to.
   begin(fen, me, from = null) {
     if (this.game && this.game.state !== 'over' && this.game.ucis.length && !this.game.from) this.parked = this.game;
-    this.game = { me, chess: new Chess(fen), ucis: [], sans: [], fens: [fen], view: 0, evals: [], jobs: [], grades: [], notes: {}, held: [], slips: new Set(), rating: store.elo, state: 'user', step: 0, custom: fen !== FIRST, from };
+    this.game = { me, chess: new Chess(fen), ucis: [], sans: [], fens: [fen], view: 0, evals: [], jobs: [], grades: [], notes: {}, held: [], slips: new Set(), coached: member() && store.coached, chat: [], rating: store.elo, state: 'user', step: 0, custom: fen !== FIRST, from };
     walk.close();
     if (mode !== 'play') { mode = 'play'; markTabs(); }
     board.flip(me === 'b');
@@ -327,6 +332,7 @@ const play = {
         g.evals[at] = e;
         if (run === this.run && mode === 'play') bar(whiteOf(g.fens[at], e));
       });
+      if (g.coached) this.teach(run);
     } else this.foe(run);
   },
 
@@ -350,8 +356,10 @@ const play = {
     g.ucis.push(uci);
     g.sans.push(m.san);
     g.fens.push(m.after);
+    const i = g.ucis.length - 1;
+    if (g.coached) g.chat.push({ i });
+    if (store.live !== 'off' || g.coached) (g.graded ??= [])[i] = Promise.resolve().then(() => this.grade(g, i));
     this.turn();
-    if (store.live !== 'off') this.grade(g, g.ucis.length - 1);
   },
 
   evalAt(g, i, movetime = 250) {
@@ -422,7 +430,7 @@ const play = {
     const fen = g.chess.fen(), at = g.ucis.length;
     const next = new Chess(fen);
     next.move(toMove(uci));
-    if (!store.stop) return this.commit(uci);
+    if (!store.stop && !g.coached) return this.commit(uci);
     g.state = 'checking';
     board.set(next.fen(), { last: uci });
     const before = await g.before;
@@ -438,6 +446,7 @@ const play = {
       g.habit = habits().find(h => h.kinds.includes(g.lesson.kind) && h.total > 1) ?? null;
       walk.close();
       g.loss = Math.round(loss(before, after));
+      if (g.coached) this.tell(`Wait, I have put ${g.mistake.played} on hold. ${g.mistake.question}`);
       if (!g.held.some(d => d.ply === at)) g.held.push(makeDrill(fen, uci, before, after, { ply: at, last: g.ucis.at(-1) ?? null, against: `Maia ${g.rating}`, date: today() }));
       this.show();
       return;
@@ -453,12 +462,13 @@ const play = {
     const fen = g.fens[g.view];
     const last = g.ucis[g.view - 1] ?? null;
     if (mode !== 'play') return;
-    const taught = live && g.step >= 2 && (g.state === 'held' || g.hint);
+    const chatting = g.coached && g.state !== 'over' && g.state !== 'broken';
+    const taught = !chatting && live && g.step >= 2 && (g.state === 'held' || g.hint);
     if (taught) walk.open(g.state === 'held' ? `${fen} ${g.tried}` : `${fen} hint`, g.state === 'held' ? lessonLines(g.lesson, ['Your move', 'Better']) : [{ name: `Why ${g.hint.san}`, tone: 'good', steps: g.hint.line }]);
     let marks = {}, arrows = [];
     if (live && g.state === 'held') {
       marks = { [g.tried.slice(2, 4)]: 'danger', ...focusMarks(g.mistake, g.step, g.mistake.focus[0] === g.mistake.best.slice(0, 2) ? 'look' : 'danger') };
-      if (g.step >= 2) arrows = walk.line ? [{ uci: g.mistake.best, kind: 'good' }] : g.mistake.reply ? [{ uci: g.mistake.reply, kind: 'danger' }] : [];
+      if (g.step >= 2) arrows = walk.line || chatting ? [{ uci: g.mistake.best, kind: 'good' }] : g.mistake.reply ? [{ uci: g.mistake.reply, kind: 'danger' }] : [];
     } else if (live && g.hint) {
       marks = focusMarks(g.hint, g.step, 'look');
       if (g.step >= 2) arrows = [{ uci: g.hint.best, kind: 'good' }];
@@ -468,6 +478,7 @@ const play = {
     const e = g.evals[g.view];
     if (e) bar(whiteOf(fen, e));
     const over = g.state === 'over';
+    if (chatting) return this.showChat(g, live);
     draw(`${coach(this.message(live))}${live ? this.feedback(g) : ''}
       ${taught ? `<div class="scroll">${walk.html(esc)}${g.state === 'held' ? rule(g.lesson, g.held.find(d => d.ply === g.ucis.length)) : ''}</div>` : `${taken(fen, g.me, g.fens[0])}
       <div class="scroll">${moveList(g.sans, g.view, g.slips, g.fens[0], (over && gradesOf(allGames().find(x => x.id === g.reviewId))) || g.grades)}</div>`}
@@ -511,12 +522,119 @@ const play = {
 
   async hint() {
     const g = this.game, run = this.run;
+    if (g.coached) return this.pointer();
     const before = await g.before;
     if (run !== this.run) return;
     g.threat = null;
     g.hint = { ...hintFor(g.chess.fen(), before), line: betterLine(g.chess.fen(), before) };
     g.step = 0;
     this.show();
+  },
+
+  /* Coached game */
+  tell(text, extra = {}) { this.game.chat.push({ coach: true, text, ...extra }); },
+
+  // One talk with the language model. The line waits in the chat until the answer is there.
+  async speak(kind, build, run) {
+    const g = this.game, line = { coach: true, wait: true };
+    g.chat.push(line);
+    this.show(true);
+    g.bill ??= newRun(() => store.costs);
+    const at = g.ucis.length;
+    const current = () => this.game === g && g.ucis.length === at && (run == null || run === this.run);
+    const said = g.chat.filter(m => m.text && !m.wait).slice(-7);
+    if (kind === 'ask') said.pop();
+    try {
+      const facts = await build();
+      if (!current()) throw 0;
+      const text = await talk(kind, facts, said.map(m => ({ you: !m.coach, text: m.text.slice(0, 600) })), { key: atHome ? apiKey() : null, code: store.member, onCost: usd => { g.bill.add(usd); keep(); } });
+      if (current()) return { line, said: readTalk(kind, text, facts, g) };
+    } catch (e) {
+      if (current()) return { line, said: null, fault: e?.message };
+    }
+    g.chat = g.chat.filter(m => m !== line);
+    return null;
+  },
+
+  // Your turn: a word on your last move, then what to look at now.
+  async teach(run) {
+    const g = this.game, n = g.ucis.length, own = n - 2;
+    if (g.taught === n) return;
+    g.taught = n;
+    if (!n) { this.tell('You start. Put a pawn in the centre, then bring out your knights and bishops. Ask me anything on the way.'); return this.show(true); }
+    if (g.back) { g.back = false; this.tell('Taken back. Look again before you move: what does each move leave behind?'); return this.show(true); }
+    // The habit comes up now and then, when something really hangs.
+    const remind = n - (g.reminded ?? -20) >= 10 && loose(g.chess.fen(), g.me).length > 0;
+    if (remind) g.reminded = n;
+    const got = await this.speak('turn', async () => {
+      if (own >= 0) await g.graded?.[own];
+      await g.before;
+      return turnFacts(engine, g, { grade: g.grades[own] ?? null, before: g.evals[own], after: g.evals[own + 1], habit: remind ? habitNow() : null });
+    }, run);
+    if (!got) return;
+    const { line, said, fault } = got;
+    line.wait = false;
+    // Without the language model the built-in coach goes on.
+    line.text = said ? [said.last, said.now].filter(Boolean).join('\n') : [own >= 0 && g.said?.i === own && g.said.text, describe(g.fens[n - 1], g.ucis[n - 1], g.me).text, this.check()].filter(Boolean).join('\n');
+    line.fault = said ? '' : fault;
+    this.show(true);
+  },
+
+  async ask(question) {
+    const g = this.game;
+    if (!g?.coached || !['user', 'held'].includes(g.state) || g.asking) return;
+    g.asking = true;
+    g.chat.push({ text: question });
+    const got = await this.speak('ask', () => askFacts(engine, g, question));
+    g.asking = false;
+    if (!got) return;
+    got.line.wait = false;
+    got.line.text = got.said?.answer ?? 'I could not answer that one well. Ask it another way, or press Hint.';
+    got.line.fault = got.said ? '' : got.fault;
+    if (this.game === g) this.show(true);
+  },
+
+  // Hints come one step at a time, for the position or for a move on hold.
+  async pointer() {
+    const g = this.game, run = this.run, held = g.state === 'held';
+    if (!held && !['user'].includes(g.state)) return;
+    if (!held && !g.hint) {
+      const before = await g.before;
+      if (run !== this.run) return;
+      g.hint = hintFor(g.chess.fen(), before);
+      g.step = 0;
+      this.tell(g.hint.question);
+      return this.show();
+    }
+    const h = held ? g.mistake : g.hint;
+    if (g.step >= 2) return;
+    g.step++;
+    this.tell(g.step >= 2 ? h.answer : h.focusText);
+    this.show();
+  },
+
+  showChat(g, live) {
+    const field = $('#say'), kept = field && { value: field.value, focus: document.activeElement === field, from: field.selectionStart, to: field.selectionEnd };
+    const mine = ['user', 'held'].includes(g.state), held = g.state === 'held';
+    const line = m => {
+      if (m.i != null) {
+        if (!g.sans[m.i]) return '';
+        const own = g.fens[m.i].split(' ')[1] === g.me, k = g.grades[m.i];
+        return `<button class="played" data-ply="${m.i + 1}"${g.view === m.i + 1 && !live ? ' aria-current="true"' : ''}><span>${own ? 'You' : 'Opponent'}</span><b>${esc(g.sans[m.i])}</b>${k ? `${gradeIcon(k)}<em style="color:${GRADES[k].color}">${GRADES[k].name}</em>` : ''}</button>`;
+      }
+      if (m.wait) return '<p class="says wait" role="status" aria-label="Coach is thinking"><i></i><i></i><i></i></p>';
+      return m.text.split('\n').map(t => `<p class="${m.coach ? 'says' : 'asks'}">${esc(t)}</p>`).join('') + (m.fault ? `<p class="quiet warn">${esc(m.fault)} The built-in coach goes on.</p>` : '');
+    };
+    draw(`<div class="host"><img src="${pieceSrc('wK')}" alt=""><h2>Coach</h2><span class="quiet">${g.state === 'foe' ? 'Opponent is thinking' : g.state === 'checking' ? 'Checking your move' : held ? 'Your move is on hold' : `Your turn, move ${moveNo(g.chess.fen())}`}</span></div>
+      <div class="scroll chat" aria-live="polite">${g.chat.map(line).join('')}</div>
+      ${live ? '' : '<div class="quick"><button class="btn small" data-act="latest">Back to the game</button></div>'}
+      ${held && live ? `<div class="quick">${g.step < 2 ? `<button class="btn small main" data-act="hint">${g.step ? 'Show the answer' : 'Give me a hint'}</button>` : ''}<button class="btn small plain" data-act="anyway">Play ${esc(g.mistake.played)} anyway</button></div>` : ''}
+      <form class="name chat-ask"><input id="say" aria-label="Ask the coach" placeholder="Ask the coach" maxlength="300" autocomplete="off"><button class="btn" ${mine && !g.asking ? '' : 'disabled'}>Ask</button></form>
+      <div class="foot"><button class="btn plain" data-act="hint" ${mine && !held && !(g.hint && g.step >= 2) ? '' : 'disabled'}>${!held && g.hint && g.step < 2 ? 'More help' : 'Hint'}</button><button class="btn plain" data-act="back" ${this.canUndo() ? '' : 'disabled'}>Take back</button><button class="btn plain" data-act="resign">Resign</button></div>`);
+    const now = $('#say');
+    if (kept) { now.value = kept.value; if (kept.focus) { now.focus({ preventScroll: true }); now.setSelectionRange(kept.from, kept.to); } }
+    const box = panel.querySelector('.chat');
+    if (live) box.scrollTop = box.scrollHeight;
   },
 
   // Gives the opponent a free move to see what they are aiming at.
@@ -608,6 +726,7 @@ const play = {
       look: async () => { store.look = el.dataset.look; keep(); await setLook(store.look); board.restyle(); this.drawSetup(); panel.querySelector(`[data-look=${store.look}]`)?.focus(); },
       live: () => { store.live = el.dataset.live; keep(); this.drawSetup(); panel.querySelector(`[data-live=${store.live}]`)?.focus(); },
       habit: () => { store.habit = el.dataset.habit; this.choosing = false; keep(); this.drawSetup(); panel.querySelector('[data-act=choose]')?.focus(); },
+      coached: () => { store.coached = !!el.dataset.coached; keep(); this.drawSetup(); panel.querySelector('[data-coached][aria-pressed=true]')?.focus(); },
       choose: () => { this.choosing = true; this.drawSetup(); panel.querySelector('[data-habit][aria-pressed=true]')?.focus(); },
       ai: () => aiPanel.open(),
       practise: () => { drills.theme = 'habit'; drills.now = null; go('drills'); },
@@ -633,6 +752,9 @@ const play = {
         g.grades.length = Math.min(g.grades.length, to);
         g.notes = Object.fromEntries(Object.entries(g.notes).filter(([i]) => i < to));
         g.said = null;
+        g.chat = g.chat.filter(m => m.i == null || m.i < to);
+        g.taught = null;
+        g.back = true;
         this.turn();
       },
     };
@@ -1153,7 +1275,7 @@ panel.addEventListener('input', e => {
   if (e.target.id === 'games') { review.pick(e.target.value); review.enter(); $('#games').focus(); }
 });
 panel.addEventListener('change', e => { if (e.target.id === 'fen') play.paste(e.target.value); });
-panel.addEventListener('submit', e => { e.preventDefault(); review.fetchGames($('#player').value.trim()); });
+panel.addEventListener('submit', e => { e.preventDefault(); if (e.target.matches('.chat-ask')) { const f = $('#say'), q = f.value.trim(); if (q && !e.target.querySelector('button').disabled) { f.value = ''; play.ask(q); } return; } review.fetchGames($('#player').value.trim()); });
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return;
   if (e.target.matches('[role=tab]') && e.key.startsWith('Arrow')) {
@@ -1184,6 +1306,14 @@ document.addEventListener('visibilitychange', () => {
   const s = shared.state();
   if (s && (document.hidden ? shared.dirty : Date.now() - s.last > 60_000)) syncNow();
 });
+// A member link holds a personal code. The server knows if it is good.
+async function openMember() {
+  const code = location.hash.match(/^#member=([\w-]{20,60})$/)?.[1];
+  if (code) { history.replaceState(null, '', location.pathname); store.member = code; store.coached = true; keep(); }
+  if (!store.member || atHome) return;
+  const r = await fetch('/api/live', { headers: { Authorization: `Bearer ${store.member}` } }).catch(() => null);
+  if (r?.status === 401) { store.member = ''; keep(); if (mode === 'play' && !play.game && !play.custom) play.setup(); }
+}
 async function openLink() {
   const link = readLink(location.hash, store.player);
   if (!link) return false;
@@ -1192,6 +1322,7 @@ async function openLink() {
   review.open(link.game).then(done => { if (done && location.hash === hash) history.replaceState(null, '', '/review'); });
   return true;
 }
-addEventListener('hashchange', openLink);
+openMember();
+addEventListener('hashchange', () => { openMember(); openLink(); });
 if (!(await openLink())) go(location.pathname === '/review' ? 'review' : 'play');
 if (new URLSearchParams(location.search).has('debug')) window.lvdvs = { play, drills, review, store, board, maia, engine, walk };

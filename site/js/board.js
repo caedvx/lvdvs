@@ -186,7 +186,7 @@ export class Board {
       cell.dataset.mark = this.marks[sq] ?? '';
     }
     const drawn = JSON.stringify([this.arrows, this.flipped]);
-    if (drawn !== this.drawn) this.overlay.replaceChildren(...this.arrows.map(({ uci, kind }, i) => this.arrow(uci, kind, i)));
+    if (drawn !== this.drawn) this.overlay.replaceChildren(...this.arrows.map(({ uci, kind }) => this.arrow(uci, kind)));
     this.drawn = drawn;
     this.root.classList.toggle('live', this.active || !!this.edit);
   }
@@ -198,24 +198,16 @@ export class Board {
     return w * h === 2 ? [a, h > w ? [a[0], b[1]] : [b[0], a[1]], b] : [a, b];
   }
 
-  arrow(uci, kind, i) {
-    const route = this.route(uci), [start, second] = route, end = route.at(-1), before = route.at(-2);
-    const toward = (p, q, by) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) / d) * by, p[1] + ((q[1] - p[1]) / d) * by]; };
-    const tail = toward(start, second, 0.3), tip = toward(end, before, 0.1), neck = toward(end, before, 0.4);
-    const across = [(tip[1] - neck[1]) * 0.63, (neck[0] - tip[0]) * 0.63];
-    const line = [tail, ...route.slice(1, -1), neck].map(p => p.join()).join(' ');
-    const head = [tip, [neck[0] + across[0], neck[1] + across[1]], [neck[0] - across[0], neck[1] - across[1]]].map(p => p.join()).join(' ');
-    const fade = (id, name) => {
-      const el = svg('linearGradient', { id, class: name, gradientUnits: 'userSpaceOnUse', x1: tail[0], y1: tail[1], x2: neck[0], y2: neck[1] });
-      el.append(svg('stop', { offset: 0, 'stop-opacity': 0.1 }), svg('stop', { offset: 0.6 }));
-      return el;
-    };
-    const g = svg('g', { class: kind });
-    g.append(fade(`rim${i}`, 'rim'), fade(`tail${i}`, ''), svg('polyline', { class: 'rim', points: line, stroke: `url(#rim${i})` }), svg('polygon', { class: 'rim', points: head }),
-      svg('polyline', { points: line, stroke: `url(#tail${i})` }), svg('polygon', { points: head }));
-    const back = toward(end, before, 0.35);
-    g.style.setProperty('--from', `${back[0] - end[0]}px, ${back[1] - end[1]}px`);
-    return g;
+  // One flat shape: a square-ended shaft and a wide head whose tip is the middle of the target.
+  arrow(uci, kind) {
+    const route = this.route(uci), end = route.at(-1), half = 0.11;
+    const way = route.slice(1).map((q, i) => { const p = route[i], d = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; });
+    const off = (p, [dx, dy], along, across) => [p[0] + dx * along - dy * across, p[1] + dy * along + dx * across];
+    const last = way.at(-1);
+    const edge = side => [off(route[0], way[0], 0.36, side * half),
+      ...(way[1] ? [[route[1][0] - (way[0][1] + way[1][1]) * side * half, route[1][1] + (way[0][0] + way[1][0]) * side * half]] : []),
+      off(end, last, -0.36, side * half), off(end, last, -0.36, side * 0.26)];
+    return svg('polygon', { class: kind, points: [...edge(1), end, ...edge(-1).reverse()].map(p => p.join()).join(' ') });
   }
 
   squareAt(x, y) {

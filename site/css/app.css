@@ -11,8 +11,8 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
   --size: calc(round(down, min(100vh - 144px, 100vw - 540px), 8px) + 20px);
 }
-[data-look=caedvx] { --light: #47474c; --dark: #161618; --grid: #000; --rail: #9d9d9a; --ink-l: #c9c9c6; --ink-d: #92928f; --tint: #9fdbf5; --mix: 34%; --bar: #f2f2f0; --bar-b: #29292c; --glow: #bec8d733; --a-danger: #ff7b6b; --a-good: #6ee7b7; --a-look: #9fdbf5; --stroke: #000a; }
-[data-look=imperial], [data-look=classic] { --light: #b8434b; --dark: #29282a; --grid: #e3b85c; --rail: #e3b85c; --ink-l: #ffd9d0; --ink-d: #b8b3aa; --tint: #fff3dc; --mix: 36%; --bar: #f0c565; --bar-b: #38342e; --glow: #b8434b52; --a-danger: #ff5a45; --a-good: #58d9a3; --a-look: #9fdbf5; --stroke: #1a0a0c; --amber: #f3998b; }
+[data-look=caedvx] { --light: #47474c; --dark: #161618; --grid: #000; --rail: #9d9d9a; --ink-l: #c9c9c6; --ink-d: #92928f; --tint: #9fdbf5; --mix: 34%; --bar: #f2f2f0; --bar-b: #29292c; --glow: #bec8d733; --a-danger: #ff7b6b; --a-good: #6ee7b7; --a-look: #9fdbf5; }
+[data-look=imperial], [data-look=classic] { --light: #b8434b; --dark: #29282a; --grid: #e3b85c; --rail: #e3b85c; --ink-l: #ffd9d0; --ink-d: #b8b3aa; --tint: #fff3dc; --mix: 36%; --bar: #f0c565; --bar-b: #38342e; --glow: #b8434b52; --a-danger: #ffaa00; --a-good: #58d9a3; --a-look: #9fdbf5; --amber: #f3998b; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--bg); scrollbar-color: #3a3d41 transparent; }
@@ -67,11 +67,7 @@ main { display: grid; grid-template-columns: calc(var(--size) + 22px) 420px; gap
 .pieces .held { transition: none; z-index: 3; filter: drop-shadow(0 8px 7px #000a); }
 .pieces .gone { opacity: 0; }
 .live { cursor: pointer; }
-.arrows .danger { color: var(--a-danger); } .arrows .good { color: var(--a-good); } .arrows .look { color: var(--a-look); }
-.arrows g { opacity: .95; animation: aim .22s var(--ease); } .arrows stop { stop-color: currentColor; } .arrows .rim stop { stop-color: var(--stroke); }
-.arrows polyline { fill: none; stroke-width: .15; stroke-linecap: round; stroke-linejoin: round; } .arrows polygon { fill: currentColor; stroke: currentColor; stroke-width: .06; stroke-linejoin: round; }
-.arrows polyline.rim { stroke-width: .21; } .arrows polygon.rim { fill: var(--stroke); stroke: var(--stroke); stroke-width: .12; }
-@keyframes aim { from { opacity: 0; transform: translate(var(--from)); } }
+.arrows .danger { fill: var(--a-danger); } .arrows .good { fill: var(--a-good); } .arrows .look { fill: var(--a-look); } .arrows polygon { opacity: .9; }
 [data-look=imperial] [data-mark=danger], [data-look=classic] [data-mark=danger] { box-shadow: inset 0 0 0 3px #fff4e2, inset 0 0 0 7px var(--a-danger); }
 footer { width: calc(var(--size) + 466px); margin: 0 auto; padding: 0 0 14px 22px; font-size: 12px; color: var(--muted); } footer a { color: var(--dim); }
 .about { margin-top: 10px; color: var(--dim); overflow-wrap: anywhere; } .about b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -190,7 +186,7 @@ select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edg
   .panel { height: auto; min-height: 0; } .scroll:has(.moves):not(:has(.steps)) { max-height: 320px; } .squares > div::before, .squares > div::after { font-size: 8px; } .squares > div::before { top: 2px; left: 2px; } .squares > div::after { bottom: 2px; right: 2px; } .foot { flex-wrap: wrap; } .foot .main { flex-basis: 100%; } .setup .push { margin: 0; } .habits { order: 1; } .coach { min-height: 190px; }
   .btn, .seg button, .moves button, .moments button, .text, .name input, select { height: 44px; } .moments { grid-auto-flow: row; }
 }
-@media (prefers-reduced-motion: reduce) { .arrows g { animation: none; } .pieces > div, .bar i, .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pieces > div, .bar i, .switch input::before { transition: none; } }
 
 .tabs nav { display: contents; } .tabs .sync-open { flex: 0 0 auto; padding: 0 12px; } .sync-open::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); vertical-align: 1px; }
 .sync-open[data-state=on]::before { background: var(--green); box-shadow: none; } .sync-open[data-state=wrong]::before { background: var(--amber); box-shadow: none; }

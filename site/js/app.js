@@ -8,6 +8,8 @@ import { mapToFen, placementToMap, problem, tidyFen } from './setup.js';
 import { explainGame, explainMove, quota } from './tutor.js';
 import { GRADES, gradeIcon, gradeMove, readOpening, unpack } from './grade.js';
 import { HABITS, habitOf, habitsIn, tally } from './habits.js';
+import { comment, greet, repeated, say } from './talk.js';
+import { CostPanel, costOf, money, newRun } from './costs.js';
 import { Walk } from './walk.js';
 import { NAME, THEMES, VALUE, explainMistake, hintFor, side, toMove } from './coach.js';
 import { analyseGame, evaluate, gradeGame, isBigMistake, loss, makeDrill, paceText, positions, readGame, spent, thrown } from './study.js';
@@ -364,7 +366,8 @@ const play = {
     if (mine) {
       const weak = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(k);
       const lesson = weak ? makeLesson(fens[0], uci, before, after) : null;
-      const text = weak ? lesson.why : k === 'forced' ? 'Your only legal move.' : describe(fens[0], uci, g.me).text;
+      const n = g.grades.slice(0, i).filter((x, j) => x === k && g.fens[j].split(' ')[1] === g.me).length;
+      const text = comment(k, true, n, [weak ? lesson.why : k === 'forced' ? '' : describe(fens[0], uci, g.me).text]);
       g.said = { i, k, san: g.sans[i], text };
       if (store.live === 'ai' && apiKey() && (weak || k === 'good' || GRADES[k].key)) this.comment(g, i, before, after, lesson, same);
     }
@@ -379,11 +382,12 @@ const play = {
 
   async comment(g, i, before, after, lesson, same) {
     const said = g.said;
+    g.bill ??= newRun(() => store.costs);
     said.wait = true;
     const h = lesson && habits().find(x => x.kinds.includes(lesson.kind) && x.total > 1);
     try {
       const answer = await explainMove(apiKey(), { start: g.fens[0], moves: g.ucis.slice(0, i + 1), me: g.me }, i, before, after,
-        { grade: GRADES[said.k].name, habit: h ? `${h.name}, ${h.total} times in ${h.per.length} games. ${h.fix}` : null });
+        { grade: GRADES[said.k].name, habit: h ? `${h.name}, ${h.total} times in ${h.per.length} games. ${h.fix}` : null }, usd => { g.bill.add(usd); keep(); });
       if (answer && same()) { said.text = g.notes[i] = answer.text; g.by = answer.by; }
     } catch (e) {
       said.fault = e.broke ? 'Live AI comments need credit on your OpenRouter key.' : e.message;
@@ -557,13 +561,14 @@ const play = {
     result.caught = g.held.filter(h => h.played !== g.ucis[h.ply]).length;
     const focus = habitNow();
     result.added = Date.now();
+    if (g.bill) { g.bill.game = result.id; if (store.costs[g.bill.id]) store.costs[g.bill.id].game = result.id; }
     store.games.unshift(result);
     if (Object.keys(g.notes).length) store.notes[result.id] = { moves: g.notes, by: g.by, at: Date.now() };
     store.drills = [...g.held.filter(h => !result.drills.some(d => d.id === h.id)), ...store.drills].slice(0, 300);
     g.slips = new Set(result.drills.map(d => d.ply));
     g.reviewId = result.id;
     const n = result.drills.length;
-    g.analysed = `${n ? `${n} big mistake${n > 1 ? 's' : ''}` : 'No big mistakes'} in the game${result.caught ? `, ${result.caught} more avoided after a warning` : ''}. ${n + result.caught ? 'They are now in Drills.' : ''}`;
+    g.analysed = [greet(result, { grades: gradesOf(result), pos: positions(result) }), result.caught && `You avoided ${result.caught === 1 ? 'one more' : `${result.caught} more`} after a warning.`, n + result.caught && 'All of it is in Drills now.'].filter(Boolean).join(' ');
     if (focus) {
       const made = habitsIn(result)[focus.key] ?? 0, held = g.held.filter(h => h.played !== g.ucis[h.ply] && habitOf(h) === focus.key).length;
       g.habitLine = `Your habit, ${focus.name.toLowerCase()}: ${made ? times(made) : 'not once'} this game${held ? `, and caught ${times(held)} in time` : ''}.`;
@@ -835,7 +840,9 @@ const review = {
       const d = game.drills.find(x => x.ply === i), h = d && habits().find(x => x.key === habitOf(d) && x.total > 1);
       return { grade: grades && GRADES[grades[i]].name, habit: h ? `${h.name}, ${h.total} times in ${h.per.length} games. ${h.fix}` : null };
     };
+    const bill = newRun(() => store.costs, game.id);
     const result = await explainGame(engine, game, apiKey(), {
+      onCost: usd => bill.add(usd),
       only: keyOnly ? this.keyMoves(game) : null,
       about,
       have: store.notes[game.id]?.moves,
@@ -868,11 +875,12 @@ const review = {
     const lacks = i => !made?.moves[i];
     const gaps = g.moves.filter((_, i) => lacks(i)).length, key = this.keyMoves(g).filter(lacks).length;
     const error = this.wrote?.id === g.id && this.wrote.error;
-    if (made && gaps <= 4) return `<p class="quiet">Coach text by ${esc(made.by ?? 'a language model')}. It can be wrong.</p>`;
+    const usd = costOf(store.costs, g.id), cost = usd ? `<button class="link" data-act="costs">AI cost: ${money(usd)}</button>` : '';
+    if (made && gaps <= 4) return `<p class="quiet">Coach text by ${esc(made.by ?? 'a language model')}. It can be wrong.${cost ? ` ${cost}` : ''}</p>`;
     if (!apiKey()) return this.ply && !this.keyError ? '' : `<form class="name key"><input id="key" type="password" aria-label="Your OpenRouter key" placeholder="Your OpenRouter key" autocomplete="off"><button class="btn">Save</button></form><p class="quiet ${this.keyError ? 'warn' : ''}">${this.keyError ? esc(this.keyError) : 'For AI explanations of your moves, about 0.2 cents a game. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a>. It stays in this browser.'}</p>`;
     const forget = store.key && !this.ply ? '<button class="btn small plain" data-act="forget">Remove key</button>' : '';
     const off = g.chance && !this.grading ? '' : 'disabled';
-    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}${key ? `<button class="btn small main" data-act="key" ${off}>Explain ${key === 1 ? 'the key move' : `the ${key} key moves`}</button>` : ''}<button class="btn small plain" data-act="explain" ${off}>${made ? `Explain ${key ? 'all' : 'the other'} ${gaps} moves` : 'Every move'}</button>${left ? `<span class="quiet">${left}</span>` : ''}${forget}`;
+    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}${key ? `<button class="btn small main" data-act="key" ${off}>Explain ${key === 1 ? 'the key move' : `the ${key} key moves`}</button>` : ''}<button class="btn small plain" data-act="explain" ${off}>${made ? `Explain ${key ? 'all' : 'the other'} ${gaps} moves` : 'Every move'}</button>${cost || (left ? `<span class="quiet">${left}</span>` : '')}${forget}`;
   },
 
   async setKey(key) {
@@ -956,9 +964,11 @@ const review = {
     const no = f => `${moveNo(f)}${f.split(' ')[1] === 'w' ? '.' : '…'}`;
     const head = text => `${grade ? gradeIcon(grade) : ''}<span>${text}${grade ? ` <em style="color:${GRADES[grade].color}">${GRADES[grade].name}</em>` : ''}</span>`;
     const note = store.notes[g.id]?.moves?.[slip ? slip.ply : this.ply - 1];
-    const said = slip ? `<h2>${head(`${no(slip.fen)} ${esc(slip.playedSan)}`)}${slip.loss >= 10 ? `<small>−${slip.loss}% win chance</small>` : ''}</h2><p${note ? ' hidden' : ''}>${esc(lesson.why)}${time == null ? '' : ` You spent ${time < 10 ? time.toFixed(1) : Math.round(time)} s on it.`}</p>`
-      : this.ply ? `<h2>${head(`${no(g.pos[this.ply - 1].fen)} ${esc(at.san)}`)}</h2><p${note ? ' hidden' : ''}>${esc(describe(g.pos[this.ply - 1].fen, g.moves[this.ply - 1], g.me, { prev: this.ply > 1 ? { to: g.moves[this.ply - 2].slice(2, 4), captured: g.pos[this.ply - 1].san.includes('x') } : null }).text)}</p>`
-      : `<h2>${esc(g.opening ?? 'Start')}</h2><p>${g.drills.length ? 'Pick a key moment, or use the arrow keys.' : 'Step through with the arrow keys.'}</p>`;
+    const at0 = slip ? slip.ply : this.ply - 1;
+    const words = note ?? (at0 >= 0 ? say(g, at0, { grades, pos: g.pos, lesson: slip && lesson, repeat: slip && repeated(g, slip) }) + (time == null ? '' : ` You spent ${time < 10 ? time.toFixed(1) : Math.round(time)} s on it.`)
+      : greet(g, { grades, pos: g.pos }) || 'Step through with the arrow keys.');
+    const said = `<h2>${slip ? `${head(`${no(slip.fen)} ${esc(slip.playedSan)}`)}${slip.loss >= 10 ? `<small>−${slip.loss}% win chance</small>` : ''}`
+      : this.ply ? head(`${no(g.pos[this.ply - 1].fen)} ${esc(at.san)}`) : esc(g.opening ?? 'Start')}</h2><div class="talk"><img src="${pieceSrc('wK')}" alt="Coach"><p>${esc(words)}</p></div>`;
     draw(`<div class="pad"><select id="games" aria-label="Game">${names}</select>${about}
       ${g.chance ? `<div class="graph-wrap"><svg class="graph" viewBox="0 0 380 108" preserveAspectRatio="none" role="img" aria-label="Your win chance through the game">
         <path class="area" d="M0,104L${xy.join('L')}L380,104Z"/><line class="mid" x1="0" x2="380" y1="54" y2="54"/><path class="line" d="M${xy.join('L')}"/></svg>
@@ -966,7 +976,7 @@ const review = {
       <div class="axis"><span>Your win chance</span><span>Move ${moveNo(g.pos.at(-2)?.fen ?? at.fen)}</span></div>` : `<p id="working" class="working" role="status">Finding the key moments, ${g.progress ?? 0}%</p>`}
       ${this.moments.length ? `<div class="moments">${this.moments.map(m => `<button data-act="moment" data-ply="${m.ply}" aria-pressed="${m === slip}">${grades ? gradeIcon(grades[m.ply]) : ''}<b>${no(m.fen)} ${esc(m.playedSan)}</b>${m.loss >= 10 ? `<span>−${m.loss}%</span>` : ''}</button>`).join('')}</div>` : g.chance ? '<p class="quiet none">No big mistakes in this game.</p>' : ''}
       ${this.asking ? this.form() : this.error ? `<p class="quiet none" role="status">${esc(this.error)}</p>` : ''}</div>
-      <div class="said">${said}${note ? `<p class="note">${esc(note)}</p>` : ''}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
+      <div class="said">${said}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
       <div class="foot"><button class="btn main" data-act="from" ${problem(walk.step?.fen ?? at.fen) ? 'disabled' : ''}>Play from here</button><button class="btn plain" data-act="fetch">${this.busy ? esc(this.busy) : 'Get new games'}</button></div>`);
   },
 
@@ -1045,6 +1055,7 @@ const review = {
     if (name === 'explain') this.explain(this.data);
     if (name === 'forget') { store.key = ''; this.quota = null; keep(); this.show(); }
     if (name === 'key') this.explain(this.data, true);
+    if (name === 'costs') costPanel.open();
     if (name === 'fetch') { if (store.player) this.fetchGames(store.player); else { this.asking = true; this.show(); $('#player').focus(); } }
   },
   browse(ply) { if (this.data) { walk.close(); this.ahead = false; this.ply = Math.max(0, Math.min(this.data.moves.length, ply)); this.show(); } },
@@ -1101,6 +1112,8 @@ addEventListener('keydown', e => {
 });
 engine.failed.then(() => draw(coach({ tag: 'Engine stopped', tone: 'danger', title: 'The chess engine could not start.', text: ['Start the app with ./lvdvs instead of opening the file directly, then reload.'] })));
 
+const costPanel = new CostPanel($('#costs'), { costs: () => store.costs, synced: () => !!shared.state(), key: async () => (apiKey() ? quota(apiKey()) : null) });
+$('#costs-open').addEventListener('click', () => costPanel.open());
 const syncPanel = new SyncPanel($('#sync'), $('#sync-open'), shared, { now: syncNow, changed: refresh });
 keep();
 syncNow();

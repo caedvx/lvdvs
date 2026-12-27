@@ -55,7 +55,7 @@ export async function open(key, body) {
 
 /* What is shared, and how two copies become one. The order of the copies never matters, so all devices agree. */
 
-export const pack = s => ({ games: s.games, drills: s.drills, progress: s.progress, notes: s.notes, set: s.set ?? 0, settings: Object.fromEntries(SETTINGS.map(k => [k, s[k]])) });
+export const pack = s => ({ games: s.games, drills: s.drills, progress: s.progress, notes: s.notes, costs: s.costs ?? {}, set: s.set ?? 0, settings: Object.fromEntries(SETTINGS.map(k => [k, s[k]])) });
 
 const sorted = x => (Array.isArray(x) ? x.map(sorted) : isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])])) : x);
 const text = x => JSON.stringify(sorted(x));
@@ -83,6 +83,8 @@ export function combine(a, b) {
     drills: list(a.drills, b.drills, () => 0),
     progress: join(a.progress, b.progress, (x, y) => best(x, y, p => p.seen * 1e14 + p.due)),
     notes: join(a.notes, b.notes, note),
+    // One run lives on one device and only grows. Copies from before costs were counted have none.
+    costs: join(a.costs ?? {}, b.costs ?? {}, (x, y) => best(x, y, c => c.usd)),
     set, settings,
   });
 }

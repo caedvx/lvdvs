@@ -1,10 +1,11 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../site/js/sync.js';
+import { costOf, money, newRun, totals } from '../site/js/costs.js';
 import { LEVELS, maiaRating } from '../site/js/maia.js';
 
 const clone = x => JSON.parse(JSON.stringify(x));
-const empty = () => ({ player: '', elo: 500, color: 'w', stop: true, live: 'grades', habit: '', look: '', progress: {}, games: [], drills: [], notes: {}, set: 0, key: 'sk-or-secret' });
+const empty = () => ({ player: '', elo: 500, color: 'w', stop: true, live: 'grades', habit: '', look: '', progress: {}, games: [], drills: [], notes: {}, costs: {}, set: 0, key: 'sk-or-secret' });
 const game = (id, date, more = {}) => ({ id, date, moves: ['e2e4'], drills: [], ...more });
 
 const docs = new Map();
@@ -140,4 +141,28 @@ test('removing deletes the copy, turning off keeps it', async () => {
 test('chess.com ratings map inside what Maia knows', () => {
   assert.ok(LEVELS.every(l => maiaRating(l) >= 600 && maiaRating(l) <= 2000));
   assert.ok(LEVELS.every((l, i) => !i || maiaRating(l) > maiaRating(LEVELS[i - 1])));
+});
+
+test('costs of all devices add up, and a run counts once', async () => {
+  const a = device(), b = device();
+  a.store.costs = { one: { at: 1, game: 'g', usd: 0.002 } };
+  b.store.costs = { two: { at: 2, game: 'g', usd: 0.001 } };
+  await a.create(); await b.join(a.state().code);
+  b.store.costs.two.usd = 0.003;
+  await b.now(); await a.now();
+  assert.equal(print(a), print(b));
+  assert.ok(Math.abs(costOf(a.store.costs, 'g') - 0.005) < 1e-9);
+  const old = S.pack(empty()); delete old.costs;
+  assert.deepEqual(Object.keys(S.combine(S.pack(a.store), old).costs).sort(), ['one', 'two']);
+});
+
+test('totals by day, week and month', () => {
+  const now = new Date(2026, 11, 16, 12), at = (m, d) => new Date(2026, m, d, 9).getTime();
+  const t = totals({ a: { at: at(11, 16), game: 'x', usd: 1 }, b: { at: at(11, 14), game: 'x', usd: 2 }, c: { at: at(11, 13), game: 'y', usd: 4 }, d: { at: at(10, 30), game: null, usd: 8 } }, now);
+  assert.deepEqual([t.day, t.week, t.month, t.all, t.games], [1, 3, 7, 15, 2]);
+  assert.deepEqual([0, 0.00005, 0.0021, 0.034, 1.5].map(money), ['0 cents', '0.005 cents', '0.21 cents', '3.4 cents', '$1.50']);
+  const costs = {}, run = newRun(() => costs, 'g');
+  run.add(0); assert.deepEqual(costs, {});
+  run.add(0.001); run.add(0.002);
+  assert.ok(Object.keys(costs).length === 1 && Math.abs(costOf(costs, 'g') - 0.003) < 1e-9);
 });

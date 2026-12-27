@@ -118,10 +118,10 @@ export function readAnswer(text) {
   } catch { return []; }
 }
 
-async function call(key, model, facts) {
+async function call(key, model, facts, onCost) {
   const r = await fetch(`${API}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(model.wait),
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: model.id, temperature: 0.4, reasoning: { effort: 'low' }, max_tokens: 9000,
+    body: JSON.stringify({ model: model.id, temperature: 0.4, reasoning: { effort: 'low' }, max_tokens: 9000, usage: { include: true },
       ...(model.paid ? { provider: { sort: 'price', max_price: { prompt: 0.3, completion: 0.6 } } } : {}),
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify(facts) }] }) });
   const body = await r.json().catch(() => ({}));
@@ -129,18 +129,19 @@ async function call(key, model, facts) {
   if (r.status === 402) throw Object.assign(new Error('No credit left.'), { broke: true });
   if (r.status === 429 && /per-day|per day/i.test(JSON.stringify(body))) throw Object.assign(new Error('Today\'s free requests are used up. They come back at midnight UTC.'), { final: true });
   if (!r.ok || body.error) throw new Error(body.error?.message ?? `OpenRouter answered ${r.status}.`);
+  onCost(Number(body.usage?.cost) || 0);
   return readAnswer(body.choices?.[0]?.message?.content ?? '');
 }
 
 // Tries each model until one answers.
-async function ask(key, facts, used) {
+async function ask(key, facts, used, onCost) {
   let broke = false;
   for (const pause of [0, 12000, 25000, 45000, 60000, 60000]) {
     if (pause) await new Promise(r => setTimeout(r, pause));
     for (const model of MODELS) {
       if ((model.slow && !pause) || (model.paid && broke)) continue;
       try {
-        const list = await call(key, model, facts);
+        const list = await call(key, model, facts, onCost);
         if (!list.length) continue;
         used.add(model.name);
         return list;
@@ -155,12 +156,12 @@ async function ask(key, facts, used) {
 }
 
 // One move of a running game. Only paid models: free ones are too slow and allow too few requests.
-export async function explainMove(key, game, i, before, after, extra) {
+export async function explainMove(key, game, i, before, after, extra, onCost = () => {}) {
   const pos = positions(game);
   const facts = factsFor(game, pos, i, before, after, null, extra);
   for (const model of MODELS.filter(m => m.paid)) {
     try {
-      const [answer] = await call(key, { ...model, wait: 9000 }, [facts]);
+      const [answer] = await call(key, { ...model, wait: 9000 }, [facts], onCost);
       const text = verify(answer?.text, { ...facts, to: game.moves[i].slice(2, 4) }, pos[i].fen, pos[i + 1].fen, game.me);
       if (text) return { text, by: model.name };
     } catch (e) {
@@ -175,12 +176,13 @@ export async function quota(key) {
     const r = await fetch(`${API}/key`, { headers: { Authorization: `Bearer ${key}` } });
     if (r.status === 401) return { bad: true };
     const { data } = await r.json();
-    return { left: data?.free_model_daily_requests?.remaining ?? null, paid: data?.is_free_tier === false && data.limit_remaining !== 0 };
+    return { left: data?.free_model_daily_requests?.remaining ?? null, paid: data?.is_free_tier === false && data.limit_remaining !== 0,
+      usage: data && { month: data.usage_monthly, all: data.usage, left: data.limit_remaining } };
   } catch { return { left: null }; }
 }
 
 // Explains the moves in `only` (or every move) that are not in `have`. `about(i)` adds the grade and habit of a move. `onNotes` gets { index: text } as each part arrives.
-export async function explainGame(engine, game, key, { have = {}, only = null, about = () => ({}), onNotes = () => {}, onProgress = () => {} } = {}) {
+export async function explainGame(engine, game, key, { have = {}, only = null, about = () => ({}), onNotes = () => {}, onProgress = () => {}, onCost = () => {} } = {}) {
   const pos = positions(game);
   const all = [], notes = {}, used = new Set(), calls = [];
   let done = 0, failed = null;
@@ -188,7 +190,7 @@ export async function explainGame(engine, game, key, { have = {}, only = null, a
   const step = n => { done += n; onProgress(Math.min(1, done / (todo.length * 2))); };
   const run = async list => {
     try {
-      const answer = await ask(key, list.map(({ to, ...f }) => f), used);
+      const answer = await ask(key, list.map(({ to, ...f }) => f), used, onCost);
       const fresh = {};
       for (const f of list) {
         const i = f.n - 1;

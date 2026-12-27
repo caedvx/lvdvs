@@ -61,7 +61,7 @@ export function say(g, ply, { grades, pos, lesson = null, repeat = null }) {
   const mine = isMine(g, ply), fen = pos[ply].fen, k = grades?.[ply];
   const prev = ply ? { to: g.moves[ply - 1].slice(2, 4), captured: pos[ply].san.includes('x') } : null;
   const fact = lesson ? lesson.why : k === 'forced' && !pos[ply + 1].san.includes('x') ? '' : describe(fen, g.moves[ply], g.me, { prev }).text;
-  if (!k) return fact;
+  if (!k || !g.chance) return fact;
   if (pos[ply + 1].san.endsWith('#')) return mine ? 'Checkmate! That is how you finish a game.' : 'Checkmate. It is over, so let us find out where it started.';
   const n = grades.slice(0, ply).filter((x, i) => x === k && isMine(g, i) === mine).length;
   const c = chances(g), swing = turn(c[ply], c[ply + 1], mine);
@@ -80,8 +80,9 @@ export function repeated(g, drill) {
 
 // The coach opens the review: how the game went, what was good, where to look.
 export function greet(g, { grades, pos }) {
+  if (!grades || !g.chance) return '';
   const c = chances(g), own = g.moves.map((_, i) => i).filter(i => isMine(g, i));
-  if (!own.length || !grades) return '';
+  if (!own.length) return '';
   const won = g.result === '1/2-1/2' ? null : /^[01]-[01]$/.test(g.result) ? (g.result === '1-0') === (g.me === 'w') : undefined;
   const low = Math.min(...c.slice(0, -1)), high = Math.max(...c.slice(0, -1));
   const drops = own.map(i => ({ i, d: c[i] - c[i + 1] })).sort((a, b) => b.d - a.d), worst = drops[0];

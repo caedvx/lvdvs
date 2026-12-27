@@ -41,3 +41,9 @@ test('the opening line tells how the game went', () => {
   assert.match(told(line(() => 50), '1/2-1/2'), /draw/i);
   assert.match(told(line(() => 50), '*'), /together/);
 });
+
+test('a game that is not analysed yet gets plain facts, not a crash', () => {
+  const g = game('e2e4 e7e5', null, { drills: [] });
+  assert.equal(greet(g, { grades: null, pos: g.pos }), '');
+  assert.match(say(g, 0, { grades: null, pos: g.pos }), /centre/);
+});

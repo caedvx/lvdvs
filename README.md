@@ -28,7 +28,7 @@ npm test
 
 Free AI reviews are off unless the Pages project has a D1 database bound as `DB` (`functions/schema.sql`) and a secret `OPENROUTER_KEY`. Limits: 3 a month for each visitor, 50 a day in total.
 
-Coached games, where the coach talks with you while you play the bot, are in testing. On the hosted site they need a member code (`functions/api/live.js`); a copy you run yourself has them once you add a key.
+Coached games, where the coach talks with you while you play the bot, are in testing. On the hosted site they need a member code with its own monthly budget (`functions/api/live.js`, made with `./invite`); a copy you run yourself has them once you add a key.
 
 ## How strong is the opponent?
 

@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Makes personal codes for coached games. Names and links stay in private/members.json; the server only gets a hash.
+import { createHash, randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+const GAME = 0.007;
+const FILE = new URL('private/members.json', import.meta.url);
+const people = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
+const save = () => writeFileSync(FILE, JSON.stringify(people, null, 2), { mode: 0o600 });
+const hash = code => createHash('sha256').update(`lvdvs member ${code}`).digest('hex');
+const link = code => `https://lvdvs.caedvx.com/#member=${code}`;
+const stop = text => { console.error(text); process.exit(1); };
+const sql = command => {
+  try {
+    return JSON.parse(execFileSync('npx', ['--yes', 'wrangler', 'd1', 'execute', 'lvdvs-coach', '--remote', '--json', '--command', command], { cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))[0].results;
+  } catch (e) { return stop(`The database did not answer. If you are logged out, run: npx wrangler login\n${String(e.stdout || e.stderr || e.message).slice(0, 400)}`); }
+};
+
+const [first, second] = process.argv.slice(2);
+if (!first || first === '--help') {
+  console.log(`./invite <name>            a link with $0.05 of coached games a month
+./invite <name> <dollars>  another budget, also for someone who has a link
+./invite --list            who has a link and what they used this month
+./invite --off <name>      that link stops working`);
+} else if (first === '--list') {
+  const rows = Object.fromEntries(sql('SELECT k, month, spent, budget FROM members').map(r => [r.k, r]));
+  const month = new Date().toISOString().slice(0, 7);
+  for (const [name, code] of Object.entries(people)) {
+    const r = rows[hash(code)];
+    console.log(`${name.padEnd(16)} ${r ? `$${(r.month === month ? r.spent : 0).toFixed(3)} of $${r.budget.toFixed(2)} this month` : 'no longer works'}`);
+  }
+  if (!Object.keys(people).length) console.log('Nobody yet.');
+} else if (first === '--off') {
+  if (!people[second]) stop(`No link for ${second}.`);
+  sql(`UPDATE members SET until = 0 WHERE k = '${hash(people[second])}'`);
+  delete people[second];
+  save();
+  console.log(`${second}'s link no longer works.`);
+} else {
+  const budget = second === undefined ? 0.05 : Number(second);
+  if (first.startsWith('-') || !(budget > 0 && budget <= 5)) stop('Use: ./invite <name> [dollars a month, at most 5]');
+  const code = people[first] ?? randomBytes(24).toString('base64url');
+  sql(`INSERT INTO members (k, until, budget) VALUES ('${hash(code)}', ${Date.UTC(2037, 0, 1)}, ${budget}) ON CONFLICT (k) DO UPDATE SET budget = ${budget}`);
+  people[first] = code;
+  save();
+  console.log(`${first} gets $${budget.toFixed(2)} a month, about ${Math.floor(budget / GAME)} coached games. Send this only to ${first}:\n${link(code)}`);
+}

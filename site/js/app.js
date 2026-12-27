@@ -238,13 +238,14 @@ const play = {
   drawSetup() {
     const colors = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
     const coached = member() && store.coached;
+    const left = this.games == null ? '' : this.games ? ` About ${this.games} coached game${this.games === 1 ? '' : 's'} left this month.` : ' This month\'s games are used up, so for now only the built-in coach talks. New ones come on the 1st.';
     const set = [store.stop ? 'stops big mistakes' : 'no warnings', { off: 'no feedback', grades: 'grades moves', ai: 'grades moves with AI' }[store.live]];
     draw(`<div class="setup"><h2 class="caps">New game</h2>
       <div class="field"><b>Your side</b><div class="seg">${colors.map(([c, l]) => `<button data-act="color" data-color="${c}" aria-pressed="${store.color === c}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="big"><b id="rl">Opponent, chess.com rating</b><strong class="num" id="rating">${store.elo}</strong></div>
         <input type="range" id="range" aria-labelledby="rl" min="${LEVELS[0]}" max="${LEVELS.at(-1)}" step="100" value="${store.elo}">
         <p class="quiet">Plays like people with this rating, mistakes included.</p></div>
-      ${member() ? `<div class="field"><b>Coach</b><div class="seg">${[['', 'Quiet'], ['1', 'Teaches as you play']].map(([k, l]) => `<button data-act="coached" data-coached="${k}" aria-pressed="${store.coached === !!k}">${l}</button>`).join('')}</div>${store.coached ? '<p class="quiet">Talks you through every move, stops big mistakes and answers your questions.</p>' : ''}</div>` : ''}
+      ${member() ? `<div class="field"><b>Coach</b><div class="seg">${[['', 'Quiet'], ['1', 'Teaches as you play']].map(([k, l]) => `<button data-act="coached" data-coached="${k}" aria-pressed="${store.coached === !!k}">${l}</button>`).join('')}</div>${store.coached ? `<p class="quiet">Talks you through every move, stops big mistakes and answers your questions.${left}</p>` : ''}</div>` : ''}
       ${this.habits()}
       <details class="more"><summary><b>Options</b><span class="quiet">${coached ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
         ${coached ? '' : `<label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
@@ -538,6 +539,7 @@ const play = {
   async speak(kind, build, run) {
     const g = this.game, line = { coach: true, wait: true };
     g.chat.push(line);
+    if (g.silent) return { line, said: null };
     this.show(true);
     g.bill ??= newRun(() => store.costs);
     const at = g.ucis.length;
@@ -550,6 +552,7 @@ const play = {
       const text = await talk(kind, facts, said.map(m => ({ you: !m.coach, text: m.text.slice(0, 600) })), { key: atHome ? apiKey() : null, code: store.member, onCost: usd => { g.bill.add(usd); keep(); } });
       if (current()) return { line, said: readTalk(kind, text, facts, g) };
     } catch (e) {
+      if (e?.used) { g.silent = true; this.games = 0; }
       if (current()) return { line, said: null, fault: e?.message };
     }
     g.chat = g.chat.filter(m => m !== line);
@@ -589,7 +592,7 @@ const play = {
     g.asking = false;
     if (!got) return;
     got.line.wait = false;
-    got.line.text = got.said?.answer ?? 'I could not answer that one well. Ask it another way, or press Hint.';
+    got.line.text = got.said?.answer ?? (g.silent ? 'I cannot answer questions until the 1st, but Hint still works.' : 'I could not answer that one well. Ask it another way, or press Hint.');
     got.line.fault = got.said ? '' : got.fault;
     if (this.game === g) this.show(true);
   },
@@ -730,7 +733,7 @@ const play = {
       choose: () => { this.choosing = true; this.drawSetup(); panel.querySelector('[data-habit][aria-pressed=true]')?.focus(); },
       ai: () => aiPanel.open(),
       practise: () => { drills.theme = 'habit'; drills.now = null; go('drills'); },
-      new: () => this.setup(),
+      new: () => { this.setup(); if (member()) openMember(); },
       step: () => { g.step++; this.show(); },
       anyway: () => { this.run++; this.commit(g.tried); },
       hint: () => this.hint(),
@@ -1312,7 +1315,9 @@ async function openMember() {
   if (code) { history.replaceState(null, '', location.pathname); store.member = code; store.coached = true; keep(); }
   if (!store.member || atHome) return;
   const r = await fetch('/api/live', { headers: { Authorization: `Bearer ${store.member}` } }).catch(() => null);
-  if (r?.status === 401) { store.member = ''; keep(); if (mode === 'play' && !play.game && !play.custom) play.setup(); }
+  if (r?.status === 401) { store.member = ''; keep(); }
+  if (r?.ok) play.games = (await r.json().catch(() => ({}))).games ?? null;
+  if (mode === 'play' && !play.game && !play.custom) play.drawSetup();
 }
 async function openLink() {
   const link = readLink(location.hash, store.player);

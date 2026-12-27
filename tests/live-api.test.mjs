@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { Chess } from '../site/vendor/chess.js';
-import { BUDGET, hash, onRequestGet, onRequestPost } from '../functions/api/live.js';
+import { hash, onRequestGet, onRequestPost } from '../functions/api/live.js';
 import { castling, meant, readTalk } from '../site/js/teach.js';
 
+const BUDGET = 0.05;
 const CODE = 'a-good-member-code-1234';
 async function env({ until = Date.now() + 1e9, month = '', spent = 0 } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../functions/schema.sql', import.meta.url), 'utf8'));
-  db.prepare('INSERT INTO members VALUES (?, ?, ?, ?)').run(await hash(CODE), until, month, spent);
+  db.prepare('INSERT INTO members VALUES (?, ?, ?, ?, ?)').run(await hash(CODE), until, month, spent, BUDGET);
   return { OPENROUTER_KEY: 'k', spent: () => db.prepare('SELECT spent FROM members').get().spent, DB: { prepare: sql => ({ bind: (...v) => ({ first: async () => db.prepare(sql).get(...v) ?? null }) }) } };
 }
 const call = (env, { code = CODE, body = { kind: 'ask', facts: { question: 'why?' }, chat: [] } } = {}) => onRequestPost({ env, request: new Request('https://x.test/api/live', { method: 'POST', headers: { Authorization: `Bearer ${code}` }, body: JSON.stringify(body) }) });
@@ -36,6 +37,8 @@ test('the budget holds, also with many calls at once, and starts again each mont
   assert.equal(all.filter(r => r.status === 200).length, 2);
   assert.equal(f.mock.callCount(), 2);
   assert.ok(e.spent() <= BUDGET);
+  assert.equal((await (await check(e, CODE)).json()).games, 0);
+  assert.equal((await (await check(await env(), CODE)).json()).games, 7);
   assert.equal((await call(await env({ month: '2020-01', spent: BUDGET }))).status, 200);
 });
 

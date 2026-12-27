@@ -109,7 +109,7 @@ export async function talk(kind, facts, chat, { key = null, code = null, onCost 
       if (model) onCost(Number(body.usage?.cost) || 0);
       const text = model ? body.choices?.[0]?.message?.content : body.text;
       if (r.ok && text) return text;
-      last = new Error(typeof body.error === 'string' ? body.error : 'The coach did not answer.');
+      last = Object.assign(new Error(typeof body.error === 'string' ? body.error : 'The coach did not answer.'), { used: !!body.used });
     } catch (e) {
       if (signal?.aborted) throw e;
       last = new Error('The coach did not answer.');

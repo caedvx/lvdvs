@@ -236,7 +236,7 @@ const play = {
         <p class="quiet">Plays like people with this rapid rating on chess.com, mistakes included. New to chess? Start at 400.</p></div>
       <label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
       <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
-        <p class="quiet">${store.live === 'ai' ? (apiKey() ? 'AI comments on your slips and best finds. About 0.1 cents a game.' : 'AI comments need your own OpenRouter key. Add it in Review; until then you get grades.') : store.live === 'grades' ? 'Every move gets its grade as you play. Free.' : 'Moves are graded after the game.'}</p></div>
+        <p class="quiet">${store.live === 'ai' ? (apiKey() ? 'AI comments on your slips and best finds. About $0.001 a game.' : 'AI comments need your own OpenRouter key. Add it in Review; until then you get grades.') : store.live === 'grades' ? 'Every move gets its grade as you play. Free.' : 'Moves are graded after the game.'}</p></div>
       ${this.habits()}
       <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div></div><div class="foot">${this.parked ? '<button class="btn" data-act="resume">Unfinished game</button>' : ''}<button class="btn main wide" data-act="start">Start game</button></div>`);
   },
@@ -899,7 +899,7 @@ const review = {
 
   // The line under a move: progress, the button that starts it, or who wrote it.
   tutor(g) {
-    const left = this.quota?.paid ? 'About 0.2 cents' : this.quota?.left == null ? '' : `${this.quota.left} free left today`;
+    const left = this.quota?.paid ? 'About $0.002' : this.quota?.left == null ? '' : `${this.quota.left} free left today`;
     if (this.writing) return `<p id="writing" class="quiet" role="status">${this.writing.id === g.id ? this.writingText() : 'Another game is being explained.'}</p>`;
     const made = store.notes[g.id];
     const lacks = i => !made?.moves[i];
@@ -907,7 +907,7 @@ const review = {
     const error = this.wrote?.id === g.id && this.wrote.error;
     const usd = costOf(store.costs, g.id), cost = usd ? `<button class="link" data-act="costs">AI cost: ${money(usd)}</button>` : '';
     if (made && gaps <= 4) return `<p class="quiet">Coach text by ${esc(made.by ?? 'a language model')}. It can be wrong.${cost ? ` ${cost}` : ''}</p>`;
-    if (!apiKey()) return this.ply && !this.keyError ? '' : `<form class="name key"><input id="key" type="password" aria-label="Your OpenRouter key" placeholder="Your OpenRouter key" autocomplete="off"><button class="btn">Save</button></form><p class="quiet ${this.keyError ? 'warn' : ''}">${this.keyError ? esc(this.keyError) : 'For AI explanations of your moves, about 0.2 cents a game. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a>. It stays in this browser.'}</p>`;
+    if (!apiKey()) return this.ply && !this.keyError ? '' : `<form class="name key"><input id="key" type="password" aria-label="Your OpenRouter key" placeholder="Your OpenRouter key" autocomplete="off"><button class="btn">Save</button></form><p class="quiet ${this.keyError ? 'warn' : ''}">${this.keyError ? esc(this.keyError) : 'For AI explanations of your moves, about $0.002 a game. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a>. It stays in this browser.'}</p>`;
     const forget = store.key && !this.ply ? '<button class="btn small plain" data-act="forget">Remove key</button>' : '';
     const off = g.chance && !this.grading ? '' : 'disabled';
     return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}${key ? `<button class="btn small main" data-act="key" ${off}>Explain ${key === 1 ? 'the key move' : `the ${key} key moves`}</button>` : ''}<button class="btn small plain" data-act="explain" ${off}>${made ? `Explain ${key ? 'all' : 'the other'} ${gaps} moves` : 'Every move'}</button>${cost || (left ? `<span class="quiet">${left}</span>` : '')}${forget}`;

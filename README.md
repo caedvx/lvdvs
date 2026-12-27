@@ -5,7 +5,7 @@ Live at [lvdvs.caedvx.com](https://lvdvs.caedvx.com).
 A chess trainer that runs entirely in your browser. Play a human-like opponent, drill your own mistakes, and review games.
 
 - **Play:** Maia-3 plays like people with the chosen chess.com rapid rating (400 to 1600), mistakes included. Big mistakes are held before they count, and hints come in steps.
-- **Live feedback:** each move is graded as you play. With your own OpenRouter key the coach also comments on slips and best finds, about 0.1 cents a game.
+- **Live feedback:** each move is graded as you play. With your own OpenRouter key the coach also comments on slips and best finds, about $0.001 a game.
 - **Drills:** positions from your own games. Failed ones return sooner.
 - **Review:** up to three moments that decided the game, with a win-chance graph. Every mistake is explained move by move, and each step can be shown on the board.
 - **Sync (optional):** one code keeps games, drills, coach text and settings the same on all your devices. Encrypted in the browser before it is sent; the server cannot read it. Your OpenRouter key is never synced.
@@ -14,7 +14,7 @@ A chess trainer that runs entirely in your browser. Play a human-like opponent, 
 - **Habits:** the coach finds the mistake you repeat most, asks about it before your moves, names it when it happens again and collects its drills.
 - **A coach that talks through every game:** how the game went, where it turned, and a comment on each move of both sides. Built from grades, engine lines and the board; no language model, no key, free.
 - **Key moves click-through:** Previous and Next under the graph (or P and N) go from one of your key moves to the next and skip the rest. Each slip among them shows the move you should have played and why.
-- **Moves explained by a language model (optional):** your key moves or every move; with an OpenRouter key, a language model writes a short coach text for each move. With credit on the key a game costs about 0.2 cents; without credit it uses free models, which are slower and often busy. They get only facts from the engine and the board, and sentences naming a move, piece or square that is not there are dropped. The text can still be wrong. Moves and positions go to OpenRouter; player names do not. Each review shows what it cost, and AI costs in the footer adds up today, this week, this month and all time. Everyone uses their own key; it is kept in your browser and sent only to OpenRouter.
+- **Moves explained by a language model (optional):** your key moves or every move; with an OpenRouter key, a language model writes a short coach text for each move. With credit on the key a game costs about $0.002; without credit it uses free models, which are slower and often busy. They get only facts from the engine and the board, and sentences naming a move, piece or square that is not there are dropped. The text can still be wrong. Moves and positions go to OpenRouter; player names do not. Each review shows what it cost, and AI costs in the footer adds up today, this week, this month and all time. Everyone uses their own key; it is kept in your browser and sent only to OpenRouter.
 - **Extension:** adds an "LVDVS Game Review" button beside chess.com's Game Review, which opens the same game here, games against bots included. chess.com's button keeps working; a switch in the popup makes it open LVDVS too.
 
 ## Run

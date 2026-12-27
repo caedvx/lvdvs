@@ -4,7 +4,7 @@ import { NAME, loose, toMove } from './coach.js';
 import { describe, makeLesson, material, walkLine } from './lesson.js';
 import { evaluate, loss, positions } from './study.js';
 
-// Paid first: a whole game costs about 0.2 cents. Without credit the free ones take over.
+// Paid first: a whole game costs about $0.002. Without credit the free ones take over.
 export const MODELS = [
   { id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash', wait: 45000, paid: true },
   { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo 2.6 Flash', wait: 45000, paid: true },

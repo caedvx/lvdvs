@@ -18,10 +18,9 @@ export function totals(costs, now = new Date()) {
 }
 
 export function money(usd) {
-  if (!usd) return '0 cents';
-  if (usd >= 1) return `$${usd.toFixed(2)}`;
-  const c = usd * 100;
-  return c < 0.001 ? 'under 0.001 cents' : `${c.toFixed(c < 0.1 ? 3 : c < 1 ? 2 : 1)} cents`;
+  if (!usd) return '$0';
+  if (usd < 0.0001) return 'under $0.0001';
+  return `$${usd.toFixed(usd < 0.01 ? 4 : usd < 0.1 ? 3 : 2)}`;
 }
 
 export class CostPanel {

@@ -160,7 +160,7 @@ test('totals by day, week and month', () => {
   const now = new Date(2026, 11, 16, 12), at = (m, d) => new Date(2026, m, d, 9).getTime();
   const t = totals({ a: { at: at(11, 16), game: 'x', usd: 1 }, b: { at: at(11, 14), game: 'x', usd: 2 }, c: { at: at(11, 13), game: 'y', usd: 4 }, d: { at: at(10, 30), game: null, usd: 8 } }, now);
   assert.deepEqual([t.day, t.week, t.month, t.all, t.games], [1, 3, 7, 15, 2]);
-  assert.deepEqual([0, 0.00005, 0.0021, 0.034, 1.5].map(money), ['0 cents', '0.005 cents', '0.21 cents', '3.4 cents', '$1.50']);
+  assert.deepEqual([0, 0.00005, 0.0021, 0.034, 1.5].map(money), ['$0', 'under $0.0001', '$0.0021', '$0.034', '$1.50']);
   const costs = {}, run = newRun(() => costs, 'g');
   run.add(0); assert.deepEqual(costs, {});
   run.add(0.001); run.add(0.002);

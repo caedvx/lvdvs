@@ -25,7 +25,7 @@ const $ = s => document.querySelector(s);
 const panel = $('#panel');
 const store = load();
 const engine = browserEngine();
-const maia = new Maia();
+const maia = new Maia(() => play.loading());
 const board = new Board($('#board'), uci => modes[mode].move?.(uci));
 // Only the server on this computer has private files. Everywhere else, visitors bring their own games and key.
 const atHome = ['127.0.0.1', 'localhost'].includes(location.hostname);
@@ -236,6 +236,7 @@ const play = {
   },
 
   drawSetup() {
+    maia.kept().then(kept => { this.kept = kept; const line = $('#first'); if (line) line.hidden = kept; });
     const colors = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
     const coached = member() && store.coached;
     const left = this.games == null ? '' : this.games ? ` About ${this.games} coached game${this.games === 1 ? '' : 's'} left this month.` : ' This month\'s games are used up, so for now only the built-in coach talks. New ones come on the 1st.';
@@ -244,7 +245,7 @@ const play = {
       <div class="field"><b>Your side</b><div class="seg">${colors.map(([c, l]) => `<button data-act="color" data-color="${c}" aria-pressed="${store.color === c}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="big"><b id="rl">Opponent, chess.com rating</b><strong class="num" id="rating">${store.elo}</strong></div>
         <input type="range" id="range" aria-labelledby="rl" min="${LEVELS[0]}" max="${LEVELS.at(-1)}" step="100" value="${store.elo}">
-        <p class="quiet">Plays like people with this rating, mistakes included.</p></div>
+        <p class="quiet">Plays like people with this rating, mistakes included.<span id="first" ${this.kept === false ? '' : 'hidden'}> The first game downloads your opponent, about 50 MB.</span></p></div>
       ${member() ? `<div class="field"><b>Coach</b><div class="seg">${[['', 'Quiet'], ['1', 'Teaches as you play']].map(([k, l]) => `<button data-act="coached" data-coached="${k}" aria-pressed="${store.coached === !!k}">${l}</button>`).join('')}</div>${store.coached ? `<p class="quiet">Talks you through every move, stops big mistakes and answers your questions.${left}</p>` : ''}</div>` : ''}
       ${this.habits()}
       <details class="more"><summary><b>Options</b><span class="quiet">${coached ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
@@ -308,9 +309,26 @@ const play = {
     if (this.game && this.game.state !== 'over' && this.game.ucis.length && !this.game.from) this.parked = this.game;
     this.game = { me, chess: new Chess(fen), ucis: [], sans: [], fens: [fen], view: 0, evals: [], jobs: [], grades: [], notes: {}, held: [], slips: new Set(), coached: member() && store.coached, chat: [], rating: store.elo, state: 'user', step: 0, custom: fen !== FIRST, from };
     walk.close();
+    maia.load();
     if (mode !== 'play') { mode = 'play'; markTabs(); }
     board.flip(me === 'b');
     this.turn();
+  },
+
+  // The opponent comes down once, about 50 MB. You can move while it does.
+  fetching() {
+    if (maia.ready || maia.part == null) return '';
+    const n = Math.round(maia.part * 100);
+    return `<div class="fetching"><b id="fetching">${n < 100 ? `Loading your opponent, ${n}%` : 'Starting your opponent'}</b><div class="meter" role="progressbar" aria-label="Opponent download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n}"><i style="width:${n}%"></i></div><p class="quiet">Only the first game needs this. ${this.game.state === 'foe' ? 'Your move is in, the answer comes right after.' : 'You can already make your move.'}</p></div>`;
+  },
+  loading() {
+    if (mode !== 'play' || !this.game) return;
+    const line = $('#fetching');
+    if (!line || maia.part == null) return this.show(true);
+    const n = Math.round(maia.part * 100), meter = line.nextElementSibling;
+    line.textContent = n < 100 ? `Loading your opponent, ${n}%` : 'Starting your opponent';
+    meter.setAttribute('aria-valuenow', n);
+    meter.firstChild.style.width = `${n}%`;
   },
 
   // Runs after every position change: whose move is it?
@@ -480,7 +498,7 @@ const play = {
     if (e) bar(whiteOf(fen, e));
     const over = g.state === 'over';
     if (chatting) return this.showChat(g, live);
-    draw(`${coach(this.message(live))}${live ? this.feedback(g) : ''}
+    draw(`${over ? '' : this.fetching()}${coach(this.message(live))}${live ? this.feedback(g) : ''}
       ${taught ? `<div class="scroll">${walk.html(esc)}${g.state === 'held' ? rule(g.lesson, g.held.find(d => d.ply === g.ucis.length)) : ''}</div>` : `${taken(fen, g.me, g.fens[0])}
       <div class="scroll">${moveList(g.sans, g.view, g.slips, g.fens[0], (over && gradesOf(allGames().find(x => x.id === g.reviewId))) || g.grades)}</div>`}
       <div class="foot"><button class="btn plain" data-act="back" ${!this.canUndo() || over ? 'disabled' : ''}>Take back</button>
@@ -505,7 +523,7 @@ const play = {
       buttons: [...(g.reviewId ? [['review', 'Review game', 'main']] : []), ...(g.custom ? [['retry', 'Same position again', g.reviewId ? '' : 'main']] : []), ...(g.from ? [['source', `Back to ${g.from.mode === 'drills' ? 'Drills' : 'Review'}`, 'plain']] : []), ['new', 'New game', g.reviewId || g.custom ? 'plain' : 'main']] };
     if (g.state === 'held') return { tag: g.loss >= 10 ? `${g.mistake.played} drops your win chance by ${g.loss} points` : `${g.mistake.played} gives something away`, tone: 'danger', title: g.step >= 2 ? g.lesson.why : g.mistake.question, text: g.step >= 2 ? [walk.step ? '' : 'Click through the moves below, then try another one on the board.'] : [...ladder(g.mistake, g.step), g.habit && `Your habit again: ${g.habit.name.toLowerCase()}.`],
       buttons: [...(g.step < 2 ? [['step', g.step ? 'Show the answer' : 'Give me a hint', 'main']] : []), ['anyway', `Play ${esc(g.mistake.played)} anyway`, 'plain']] };
-    if (g.state === 'foe' || g.state === 'checking') return { tag: foe, title: g.state === 'foe' ? 'Thinking' : 'Your move is in.', text: [] };
+    if (g.state === 'foe' || g.state === 'checking') return { tag: foe, title: g.state === 'foe' ? (maia.ready ? 'Thinking' : 'Your opponent is on the way.') : 'Your move is in.', text: [] };
     if (g.hint) return { tag: 'Hint', title: g.step >= 2 ? g.hint.answer : g.hint.question, text: g.step >= 2 ? [] : ladder(g.hint, g.step), buttons: g.step < 2 ? [['step', g.step ? 'Show the answer' : 'Give me more', 'main']] : [] };
     if (g.threat) return { tag: 'Their plan', tone: g.threat.uci ? 'danger' : '', title: g.threat.title, text: [g.threat.text], buttons: [['hint', 'Hint'], ['clear', 'Got it', 'main']] };
     const played = g.sans.at(-1);
@@ -628,7 +646,7 @@ const play = {
       if (m.wait) return '<p class="says wait" role="status" aria-label="Coach is thinking"><i></i><i></i><i></i></p>';
       return m.text.split('\n').map(t => `<p class="${m.coach ? 'says' : 'asks'}">${esc(t)}</p>`).join('') + (m.fault ? `<p class="quiet warn">${esc(m.fault)} The built-in coach goes on.</p>` : '');
     };
-    draw(`<div class="host"><img src="${pieceSrc('wK')}" alt=""><h2>Coach</h2><span class="quiet">${g.state === 'foe' ? 'Opponent is thinking' : g.state === 'checking' ? 'Checking your move' : held ? 'Your move is on hold' : `Your turn, move ${moveNo(g.chess.fen())}`}</span></div>
+    draw(`<div class="host"><img src="${pieceSrc('wK')}" alt=""><h2>Coach</h2><span class="quiet">${g.state === 'foe' ? (maia.ready ? 'Opponent is thinking' : 'Opponent is on the way') : g.state === 'checking' ? 'Checking your move' : held ? 'Your move is on hold' : `Your turn, move ${moveNo(g.chess.fen())}`}</span></div>${this.fetching()}
       <div class="scroll chat" aria-live="polite">${g.chat.map(line).join('')}</div>
       ${live ? '' : '<div class="quick"><button class="btn small" data-act="latest">Back to the game</button></div>'}
       ${held && live ? `<div class="quick">${g.step < 2 ? `<button class="btn small main" data-act="hint">${g.step ? 'Show the answer' : 'Give me a hint'}</button>` : ''}<button class="btn small plain" data-act="anyway">Play ${esc(g.mistake.played)} anyway</button></div>` : ''}

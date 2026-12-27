@@ -218,3 +218,5 @@ select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edg
 .quick { display: flex; padding: 0 20px 10px; } .chat-ask { padding: 0 20px 14px; }
 @media (max-width: 900px) { .panel:has(.chat) { height: calc(100dvh - var(--size) - 90px); min-height: 380px; } .panel:has(.chat) .foot { flex-wrap: nowrap; } }
 @media (prefers-reduced-motion: reduce) { .wait i { animation: none; opacity: .7; } }
+/* first download */
+.fetching { padding: 14px 20px; border-bottom: 1px solid var(--hair); } .fetching b { font-variant-numeric: tabular-nums; } .fetching .meter { height: 6px; margin: 8px 0; } .fetching .meter i { background: var(--bar); transition: width .2s linear; }

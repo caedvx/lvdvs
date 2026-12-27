@@ -55,12 +55,20 @@ export function pickMove(odds, random = Math.random, keep = 0.95) {
 }
 
 export class Maia {
-  constructor() {
+  // `part` is how much of the download is here, null when nothing is loading.
+  constructor(changed = () => {}) {
+    this.part = null;
+    this.ready = false;
+    this.changed = changed;
     this.waiting = new Map();
     this.id = 0;
-    this.index = fetch('vendor/maia/moves.json').then(r => r.json());
     this.worker = new Worker('js/maia-worker.js');
     this.worker.onmessage = ({ data }) => {
+      if (data.id == null) {
+        this.ready = !!data.ready;
+        this.part = data.part ?? null;
+        return this.changed();
+      }
       const job = this.waiting.get(data.id);
       this.waiting.delete(data.id);
       if (data.error) job?.reject(new Error(data.error));
@@ -72,8 +80,25 @@ export class Maia {
     };
   }
 
+  // True when a game can start without a download.
+  async kept() {
+    if (this.ready) return true;
+    try {
+      const store = await caches.open('lvdvs-maia-1');
+      return (await store.keys()).length === 2;
+    } catch { return false; }
+  }
+
+  load() {
+    if (this.ready || this.part != null) return;
+    this.part = 0;
+    this.worker.postMessage({ load: true });
+  }
+
   async odds(fen, rating, against) {
-    const index = await this.index;
+    this.load();
+    this.index ??= fetch('vendor/maia/moves.json').then(r => r.json());
+    const index = await this.index.catch(() => { this.index = null; throw new Error('The opponent could not be downloaded. Check your connection.'); });
     const logits = await new Promise((resolve, reject) => {
       this.waiting.set(++this.id, { resolve, reject });
       this.worker.postMessage({ id: this.id, tokens: boardTokens(fen), rating, against });

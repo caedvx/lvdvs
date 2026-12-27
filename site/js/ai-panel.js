@@ -27,8 +27,8 @@ export class AiPanel {
   draw(q = null) {
     const t = totals(this.costs()), u = q?.usage, k = this.key(), free = this.free();
     this.dialog.innerHTML = `<h2 id="ai-title" class="caps">AI coach</h2>
-      ${k.any ? `<p>AI runs on ${k.own ? 'your OpenRouter key, kept in this browser' : 'the key on this computer'}. A game costs about $0.002.${k.own ? ' <button class="link" data-drop>Remove the key</button>' : ''}</p>` : `
-      <p>${free == null ? 'AI can explain your key moves.' : `${free ? `${free} free AI review${free === 1 ? '' : 's'} left this month.` : 'Your free AI reviews are used up this month.'}`} With your own <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter key</a> there is no limit, for about $0.002 a game.</p>
+      ${k.any ? `<p>AI runs on ${k.own ? 'your OpenRouter key, kept in this browser' : 'the key on this computer'}.${k.own ? ' <button class="link" data-drop>Remove the key</button>' : ''}</p>` : `
+      <p>${free == null ? 'AI can explain your key moves.' : `${free ? `${free} free AI review${free === 1 ? '' : 's'} left this month.` : 'Your free AI reviews are used up this month.'}`} With your own <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter key</a> there is no limit.</p>
       <form class="name"><input id="key" type="password" aria-label="Your OpenRouter key" placeholder="Your OpenRouter key" autocomplete="off"><button class="btn main">Save</button></form>
       ${this.error ? `<p class="quiet warn" role="status">${this.error}</p>` : ''}`}
       ${t.first ? `<dl class="costs">${[['Today', t.day], ['This week', t.week], ['This month', t.month], ['All time', t.all]].map(([l, v]) => `<div><dt>${l}</dt><dd>${money(v)}</dd></div>`).join('')}</dl>

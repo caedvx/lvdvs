@@ -250,7 +250,7 @@ const play = {
       <details class="more"><summary><b>Options</b><span class="quiet">${coached ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
         ${coached ? '' : `<label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
         <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
-        ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds, about $0.001 a game.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>`}
+        ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>`}
         <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div>
       </details></div><div class="foot"><button class="btn plain" data-act="${this.parked ? 'resume' : 'edit'}">${this.parked ? 'Unfinished game' : 'Set up a position'}</button><button class="btn main" data-act="start">Start game</button></div>`);
   },
@@ -1043,8 +1043,8 @@ const review = {
     if (!key) return by;
     const own = !!apiKey(), free = this.free?.left;
     if (!own && !free) return by || (free === 0 ? '<p class="quiet">Your free AI reviews are used up this month. <button class="link" data-act="ai">Use your own key</button></p>' : '<p class="quiet">AI can explain your key moves too. <button class="link" data-act="ai">Add a key</button></p>');
-    const left = own ? (this.quota?.paid ? 'About $0.002' : this.quota?.left == null ? '' : `${this.quota.left} free left today`) : `${free} free left this month`;
-    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}<div class="ask"><button class="btn" data-act="key" ${this.writing ? 'disabled' : ''}>Explain ${key === 1 ? 'my key move' : `my ${key} key moves`} with AI</button><span class="quiet">${left}</span></div>`;
+    const left = own ? (this.quota?.paid || this.quota?.left == null ? '' : `${this.quota.left} free left today`) : `${free} free left this month`;
+    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}<div class="ask"><button class="btn" data-act="key" ${this.writing ? 'disabled' : ''}>Explain ${key === 1 ? 'my key move' : `my ${key} key moves`} with AI</button>${left ? `<span class="quiet">${left}</span>` : ''}</div>`;
   },
 
   async setKey(key) {

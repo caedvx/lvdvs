@@ -61,6 +61,7 @@ export class Walk {
 
   act(name, el) {
     if (name === 'line') { this.halt(); this.line = Number(el.dataset.line); this.at = -1; this.changed(); }
+    else if (name === 'unfold') { const i = Number(el.dataset.line), open = this.at >= 0 && this.line === i; this.line = i; this.go(open ? -1 : 0); }
     else if (name === 'walk') this.go(Number(el.dataset.at));
     else if (name === 'run') this.play();
     else if (name === 'unwalk') this.go(-1);
@@ -68,9 +69,13 @@ export class Walk {
     return true;
   }
 
-  html(esc) {
+  // With `fold`, a line opens on the board and in the panel only when its button is pressed.
+  html(esc, fold = false) {
     if (!this.lines.length) return '';
-    const tabs = this.lines.length > 1 ? `<div class="seg lines">${this.lines.map((l, i) => `<button data-act="line" data-line="${i}" class="${l.tone}" aria-pressed="${i === this.line}">${esc(l.name)}</button>`).join('')}</div>` : `<h3>${esc(this.lines[0].name)}</h3>`;
+    const open = i => this.at >= 0 && i === this.line;
+    const doors = fold && `<div class="seg lines">${this.lines.map((l, i) => `<button data-act="unfold" data-line="${i}" class="${l.tone}" aria-pressed="${open(i)}">${esc(l.name)}</button>`).join('')}</div>`;
+    if (fold && this.at < 0) return `<div class="lesson">${doors}</div>`;
+    const tabs = doors ? doors : this.lines.length > 1 ? `<div class="seg lines">${this.lines.map((l, i) => `<button data-act="line" data-line="${i}" class="${l.tone}" aria-pressed="${i === this.line}">${esc(l.name)}</button>`).join('')}</div>` : `<h3>${esc(this.lines[0].name)}</h3>`;
     const rows = this.steps.map((s, i) => `<li><button data-act="walk" data-at="${i}" class="${s.mine ? 'mine' : 'theirs'}"${i === this.at ? ' aria-current="true"' : ''}><b><i>${s.no}</i> ${esc(s.san)}</b><span>${esc(s.text)}</span>${s.net ? `<em class="${s.net > 0 ? 'up' : 'down'}">${s.net > 0 ? 'Up' : 'Down'} ${amount(Math.abs(s.net))}</em>` : ''}</button></li>`).join('');
     return `<div class="lesson">${tabs}<ol class="steps">${rows}</ol>
       <div class="row"><button class="btn" data-act="run">${this.playing ? 'Pause' : this.at >= 0 && this.at < this.steps.length - 1 ? 'Play the rest' : 'Play this line'}</button>${this.at >= 0 ? '<button class="btn plain" data-act="unwalk">Back to the position</button>' : ''}</div></div>`;

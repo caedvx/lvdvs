@@ -5,11 +5,12 @@ import { LEVELS, Maia, maiaRating, pickMove } from './maia.js';
 import { LOOKS, pieceSrc, setLook } from './look.js';
 import { betterLine, describe, makeLesson, material, shouldHave } from './lesson.js';
 import { mapToFen, placementToMap, problem, tidyFen } from './setup.js';
-import { explainGame, explainMove, quota } from './tutor.js';
+import { FREE, explainGame, explainMove, freeLeft, quota } from './tutor.js';
 import { GRADES, gradeIcon, gradeMove, readOpening, unpack } from './grade.js';
 import { HABITS, habitOf, habitsIn, tally } from './habits.js';
 import { comment, greet, repeated, say } from './talk.js';
-import { CostPanel, costOf, money, newRun } from './costs.js';
+import { costOf, money, newRun } from './costs.js';
+import { AiPanel } from './ai-panel.js';
 import { offerExtension } from './get-extension.js';
 import { Walk } from './walk.js';
 import { NAME, THEMES, VALUE, explainMistake, hintFor, side, toMove } from './coach.js';
@@ -169,23 +170,28 @@ function taken(fen, me, start = FIRST) {
   return `<div class="taken">${row('You took', foe, lead)}${row('They took', me, -lead)}</div>`;
 }
 
-function draw(html) {
+// `at` names what is shown. When it changes, reading starts at the top again.
+let shown = '';
+function draw(html, at = '') {
   const focus = document.activeElement?.closest('#panel') && (document.activeElement.dataset.act ?? null);
-  const top = panel.querySelector('.scroll')?.scrollTop ?? 0;
+  const tops = [...panel.querySelectorAll('.scroll')].map(s => s.scrollTop);
+  const more = panel.querySelector('details.more')?.open;
   panel.innerHTML = html;
   if (focus) panel.querySelector(`[data-act="${focus}"]`)?.focus();
-  const scroll = panel.querySelector('.scroll');
-  if (scroll) {
-    scroll.scrollTop = top;
+  if (more && panel.querySelector('details.more')) panel.querySelector('details.more').open = true;
+  panel.querySelectorAll('.scroll').forEach((scroll, i) => {
+    const list = scroll.matches('.list');
+    scroll.scrollTop = at !== shown && !list ? 0 : tops[i] ?? 0;
     const step = scroll.querySelector('.steps [aria-current]');
     if (scroll.querySelector('.steps') && !step) scroll.scrollTop = 0;
     const now = step ?? (scroll.querySelector('.steps') ? null : scroll.querySelector('[aria-current]'));
     if (now) {
       const a = now.getBoundingClientRect(), b = scroll.getBoundingClientRect();
-      if (a.bottom > b.bottom) scroll.scrollTop += a.bottom - b.bottom + 12;
+      if (a.bottom > b.bottom - 28) scroll.scrollTop += a.bottom - b.bottom + 28;
       if (a.top < b.top) scroll.scrollTop -= b.top - a.top + 12;
     }
-  }
+  });
+  shown = at;
 }
 
 const ladder = (hint, step) => [step >= 1 && hint.focusText, step >= 2 && hint.answer];
@@ -202,9 +208,10 @@ function showStep() {
 }
 
 const lessonLines = (lesson, names = ['What happens', 'Better']) => [{ name: `${names[0]}: ${lesson.played[0].san}`, tone: 'danger', steps: lesson.played }, { name: `${names[1]}: ${lesson.better[0].san}`, tone: 'good', steps: lesson.better }];
+const remember = lesson => `<p class="rule"><b>Remember</b> ${esc(lesson.rule)}</p>`;
 const rule = (lesson, drill) => {
   const h = drill && habits().find(x => x.key === habitOf(drill));
-  return `<p class="rule"><b>Remember</b> ${esc(lesson.rule)}</p>${h?.total > 1 ? `<p class="rule more"><b>Your habit</b> ${h.name}, ${times(h.total)} in ${h.per.length} games.</p>` : ''}`;
+  return `${remember(lesson)}${h?.total > 1 ? `<p class="rule more"><b>Your habit</b> ${h.name}, ${times(h.total)} in ${h.per.length} games.</p>` : ''}`;
 };
 
 /* Play */
@@ -227,18 +234,19 @@ const play = {
 
   drawSetup() {
     const colors = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
+    const set = [store.stop ? 'stops big mistakes' : 'no warnings', { off: 'no feedback', grades: 'grades moves', ai: 'grades moves with AI' }[store.live]];
     draw(`<div class="setup"><h2 class="caps">New game</h2>
       <div class="field"><b>Your side</b><div class="seg">${colors.map(([c, l]) => `<button data-act="color" data-color="${c}" aria-pressed="${store.color === c}">${l}</button>`).join('')}</div></div>
-      <div class="field"><b>Start from</b><div class="seg"><button data-act="normal" aria-pressed="true">The normal start</button><button data-act="edit" aria-pressed="false">Any position</button></div></div>
       <div class="field"><div class="big"><b id="rl">Opponent, chess.com rating</b><strong class="num" id="rating">${store.elo}</strong></div>
         <input type="range" id="range" aria-labelledby="rl" min="${LEVELS[0]}" max="${LEVELS.at(-1)}" step="100" value="${store.elo}">
-        <div class="axis ends"><span>${LEVELS[0]}</span><span>${LEVELS.at(-1)}</span></div>
-        <p class="quiet">Plays like people with this rapid rating on chess.com, mistakes included. New to chess? Start at 400.</p></div>
-      <label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
-      <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
-        <p class="quiet">${store.live === 'ai' ? (apiKey() ? 'AI comments on your slips and best finds. About $0.001 a game.' : 'AI comments need your own OpenRouter key. Add it in Review; until then you get grades.') : store.live === 'grades' ? 'Every move gets its grade as you play. Free.' : 'Moves are graded after the game.'}</p></div>
+        <p class="quiet">Plays like people with this rating, mistakes included.</p></div>
       ${this.habits()}
-      <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div></div><div class="foot">${this.parked ? '<button class="btn" data-act="resume">Unfinished game</button>' : ''}<button class="btn main wide" data-act="start">Start game</button></div>`);
+      <details class="more"><summary><b>Options</b><span class="quiet">Coach ${set.join(', ')}</span></summary>
+        <label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
+        <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
+        ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds, about $0.001 a game.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>
+        <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div>
+      </details></div><div class="foot"><button class="btn plain" data-act="${this.parked ? 'resume' : 'edit'}">${this.parked ? 'Unfinished game' : 'Set up a position'}</button><button class="btn main" data-act="start">Start game</button></div>`);
   },
 
   habits() {
@@ -247,7 +255,10 @@ const play = {
       ${review.form()}</div>`;
     const now = habitNow();
     if (!now) return '';
-    return `<div class="field habits"><b>Habit the coach works on with you</b><div class="themes">${habits().map(h => `<button data-act="habit" data-habit="${h.key}" aria-pressed="${h === now}"><b>${h.name}</b><span>${h.total}</span></button>${h === now ? `<div class="focus"><p>${h.fix}</p>${strip(h)}${h.kinds.length ? '<button class="btn small" data-act="practise">Practise it in Drills</button>' : ''}</div>` : ''}`).join('')}</div></div>`;
+    const row = h => `<button data-act="habit" data-habit="${h.key}" aria-pressed="${h === now}"><b>${h.name}</b><span>${h.total}</span></button>`;
+    if (this.choosing) return `<div class="field habits"><b>Pick the habit to work on, costliest first</b><div class="themes">${habits().map(row).join('')}</div></div>`;
+    return `<div class="field habits"><div class="head"><b>Your habit to fix</b>${habits().length > 1 ? '<button class="link" data-act="choose">Change</button>' : ''}</div>
+      <div class="focus"><p class="habit-name">${now.name}</p><p>${now.fix}</p>${strip(now)}${now.kinds.length ? '<button class="btn small" data-act="practise">Practise it in Drills</button>' : ''}</div></div>`;
   },
 
   // The board editor behind "Any position".
@@ -596,7 +607,9 @@ const play = {
       resume: () => { this.game = this.parked; this.parked = null; board.flip(this.game.me === 'b'); this.turn(); },
       look: async () => { store.look = el.dataset.look; keep(); await setLook(store.look); board.restyle(); this.drawSetup(); panel.querySelector(`[data-look=${store.look}]`)?.focus(); },
       live: () => { store.live = el.dataset.live; keep(); this.drawSetup(); panel.querySelector(`[data-live=${store.live}]`)?.focus(); },
-      habit: () => { store.habit = el.dataset.habit; keep(); this.drawSetup(); panel.querySelector(`[data-habit=${store.habit}]`)?.focus(); },
+      habit: () => { store.habit = el.dataset.habit; this.choosing = false; keep(); this.drawSetup(); panel.querySelector('[data-act=choose]')?.focus(); },
+      choose: () => { this.choosing = true; this.drawSetup(); panel.querySelector('[data-habit][aria-pressed=true]')?.focus(); },
+      ai: () => aiPanel.open(),
       practise: () => { drills.theme = 'habit'; drills.now = null; go('drills'); },
       new: () => this.setup(),
       step: () => { g.step++; this.show(); },
@@ -721,7 +734,7 @@ const drills = {
         text: [own, `In the game you played ${d.playedSan}. ${this.clean ? `Back in ${GAPS[store.progress[d.id].box]} day${GAPS[store.progress[d.id].box] > 1 ? 's' : ''} to check it stuck.` : 'It returns soon. Solve it first try to mark it solved.'}`], buttons: [['next', 'Next position', 'main']] };
     } else if (this.state === 'shown') {
       arrows = [{ uci: d.before.pv[0], kind: 'good' }];
-      info = { tag: 'Answer', title: this.hint.san, text: [this.hint.answer, `In the game you played ${d.playedSan}.`], buttons: [['next', 'Next position', 'main']] };
+      info = { title: `The answer is ${this.hint.san}.`, text: [this.hint.answer, `In the game you played ${d.playedSan}.`], buttons: [['next', 'Next position', 'main']] };
     } else if (this.state === 'wrong') {
       active = true;
       marks = this.step ? focusMarks(this.hint, 1, 'look') : { [this.tried.uci.slice(2, 4)]: 'danger' };
@@ -736,12 +749,12 @@ const drills = {
     }
     const done = ['right', 'shown'].includes(this.state);
     const old = done && makeLesson(d.fen, d.played, d.before, d.after);
-    if (done) walk.open(`${d.id} done`, [{ name: `Why ${this.hint.san}`, tone: 'good', steps: old.better }, { name: `Your ${d.playedSan}`, tone: 'danger', steps: old.played }]);
-    else if (this.state === 'wrong') walk.open(`${d.id} ${this.tried.uci}`, [{ name: `What happens after ${this.tried.san}`, tone: 'danger', steps: this.lesson.played }]);
+    if (done) walk.open(`${d.id} done`, [{ name: `Show why ${this.hint.san}`, tone: 'good', steps: old.better }, { name: `Show your ${d.playedSan}`, tone: 'danger', steps: old.played }]);
+    else if (this.state === 'wrong') walk.open(`${d.id} ${this.tried.uci}`, [{ name: `Show what ${this.tried.san} allows`, tone: 'danger', steps: this.lesson.played }]);
     const teach = done || this.state === 'wrong';
     if (!(teach && showStep()) && this.state !== 'checking') board.set(fen, { last, active, marks, arrows });
     bar(whiteOf(d.fen, d.before));
-    draw(coach(info) + (teach ? `<div class="scroll">${walk.html(esc)}${done ? `<p class="why">${esc(old.why)}</p>${rule(old, d)}` : ''}</div>` : list) + `<div class="foot"><button class="btn plain" data-act="from">Play on from here</button>${teach ? '<button class="btn plain" data-act="types">What to drill</button>' : ''}</div>`);
+    draw(coach(info) + (teach ? `<div class="scroll read">${done && !walk.step ? `<p class="why">${esc(old.why.replace(/\bthis move\b/gi, d.playedSan))}</p>` : ''}${walk.html(esc, true)}${done && !walk.step ? remember(old) : ''}</div>${walk.step ? '' : list}` : list) + `<div class="foot"><button class="btn plain" data-act="from">Play on from here</button></div>`);
   },
 
   themes() {
@@ -750,9 +763,9 @@ const drills = {
       const mine = this.pool(key);
       if (!mine.length) return '';
       const solid = mine.filter(d => (store.progress[d.id]?.box ?? 0) >= 1).length;
-      return `<button data-act="theme" data-theme="${key ?? ''}" aria-pressed="${this.theme === key}"><b>${label}</b><span>${solid} of ${mine.length} solved</span><div class="meter"><i style="width:${(solid / mine.length) * 100}%"></i></div></button>`;
+      return `<button data-act="theme" data-theme="${key ?? ''}" aria-pressed="${this.theme === key}"><b>${label}</b><span>${solid ? `${solid} of ${mine.length} solved` : mine.length}</span>${solid ? `<div class="meter"><i style="width:${(solid / mine.length) * 100}%"></i></div>` : ''}</button>`;
     };
-    return `<div class="scroll"><div class="head"><h3>What to drill</h3></div><div class="themes">${h?.kinds.length ? row('habit', `Your habit: ${h.name.toLowerCase()}`) : ''}${row(null, 'All types')}${Object.entries(THEMES).sort(([a], [b]) => list.filter(d => d.theme === b).length - list.filter(d => d.theme === a).length).map(([k, l]) => row(k, l)).join('')}</div></div>`;
+    return `<div class="scroll list"><div class="head"><h3>What to drill</h3></div><div class="themes">${h?.kinds.length ? row('habit', `Your habit: ${h.name.toLowerCase()}`) : ''}${row(null, 'All types')}${Object.entries(THEMES).sort(([a], [b]) => list.filter(d => d.theme === b).length - list.filter(d => d.theme === a).length).map(([k, l]) => row(k, l)).join('')}</div></div>`;
   },
 
   act(name, el) {
@@ -761,7 +774,6 @@ const drills = {
       solve: () => { this.clean = false; this.record(false); this.state = 'shown'; this.show(); },
       next: () => this.next(),
       from: () => play.begin(this.now.fen, this.me(), { mode: 'drills' }),
-      types: () => this.next(),
       theme: () => { this.theme = el.dataset.theme || null; this.next(); panel.querySelector(`[data-theme="${this.theme ?? ''}"]`)?.focus(); },
       every: () => { this.theme = null; this.next(); },
       play: () => go('play'),
@@ -775,7 +787,6 @@ const drills = {
 const review = {
   id: null,
   ply: 0,
-  ahead: false,
   run: 0,
 
   // Opens a game right away and fills in the analysis when it is ready.
@@ -786,7 +797,6 @@ const review = {
     const run = ++this.run;
     this.id = game.id;
     this.data = { ...game, pos: positions(game), drills: [], chance: null };
-    this.moments = [];
     this.ply = 0;
     this.error = null;
     go('review');
@@ -833,14 +843,15 @@ const review = {
   // Where the click-through stands: the key moves before and after the one on the board.
   tour() {
     const g = this.data, keys = g?.chance && this.grading !== g.id ? this.keyMoves(g) : [];
-    const at = this.ply - (this.ahead && g.drills.some(d => d.ply === this.ply) ? 0 : 1);
+    const at = this.ply - 1;
     return { keys, on: keys.indexOf(at), prev: keys.findLast(i => i < at), next: keys.find(i => i > at) };
   },
   stepper() {
     const { keys, on, prev, next } = this.tour();
-    if (!keys.length) return '';
+    if (!keys.length) return `<div class="tour"><button class="btn" data-act="back" ${this.ply ? '' : 'disabled'}>Back</button><span>Move by move</span><button class="btn main" data-act="on" ${this.data.moves.length > this.ply ? '' : 'disabled'}>Next</button></div>`;
     const total = `${keys.length} key move${keys.length > 1 ? 's' : ''}`;
-    return `<div class="tour" role="group" aria-label="Key moves"><button class="btn" data-act="prev" title="P" ${prev == null ? 'disabled' : ''}>Previous</button><span role="status">${on < 0 ? total : `Key move ${on + 1} of ${keys.length}`}</span><button class="btn main" data-act="next" title="N" ${next == null ? 'disabled' : ''}>${this.ply ? 'Next' : 'Start'}</button></div>`;
+    const last = next == null && this.ply;
+    return `<div class="tour" role="group" aria-label="Key moves"><button class="btn" data-act="prev" title="P" ${prev == null ? 'disabled' : ''}>Previous</button><span role="status">${on < 0 ? (!this.ply ? total : next == null ? 'Past the last one' : `Next: key move ${keys.indexOf(next) + 1}`) : `Key move ${on + 1} of ${keys.length}`}</span><button class="btn main" data-act="${last ? 'top' : 'next'}" title="N">${last ? 'Overview' : this.ply ? 'Next' : 'Start'}</button></div>`;
   },
 
   // Fills in the grades of a game analysed before they existed.
@@ -871,7 +882,8 @@ const review = {
       return { grade: grades && GRADES[grades[i]].name, habit: h ? `${h.name}, ${h.total} times in ${h.per.length} games. ${h.fix}` : null };
     };
     const bill = newRun(() => store.costs, game.id);
-    const result = await explainGame(engine, game, apiKey(), {
+    const own = apiKey();
+    const result = await explainGame(engine, game, own || FREE, {
       onCost: usd => bill.add(usd),
       only: keyOnly ? this.keyMoves(game) : null,
       about,
@@ -892,31 +904,35 @@ const review = {
     this.wrote = { id: game.id, error: result.error ?? (result.partial ? 'The language models are busy. Try again in a few minutes.' : null) };
     keep();
     this.show();
-    this.quota = await quota(apiKey());
+    if (own) this.quota = await quota(own); else this.free = await freeLeft();
     this.show();
   },
   writingText() { return `Coach is writing, ${this.writing.percent}%`; },
 
-  // The line under a move: progress, the button that starts it, or who wrote it.
-  tutor(g) {
-    const left = this.quota?.paid ? 'About $0.002' : this.quota?.left == null ? '' : `${this.quota.left} free left today`;
-    if (this.writing) return `<p id="writing" class="quiet" role="status">${this.writing.id === g.id ? this.writingText() : 'Another game is being explained.'}</p>`;
-    const made = store.notes[g.id];
-    const lacks = i => !made?.moves[i];
-    const gaps = g.moves.filter((_, i) => lacks(i)).length, key = this.keyMoves(g).filter(lacks).length;
+  // On the overview: the one button that starts the AI, how far it is, or who wrote the texts.
+  ai(g) {
+    const made = store.notes[g.id], key = this.keyMoves(g).filter(i => !made?.moves[i]).length;
     const error = this.wrote?.id === g.id && this.wrote.error;
-    const usd = costOf(store.costs, g.id), cost = usd ? `<button class="link" data-act="costs">AI cost: ${money(usd)}</button>` : '';
-    if (made && gaps <= 4) return `<p class="quiet">Coach text by ${esc(made.by ?? 'a language model')}. It can be wrong.${cost ? ` ${cost}` : ''}</p>`;
-    if (!apiKey()) return this.ply && !this.keyError ? '' : `<form class="name key"><input id="key" type="password" aria-label="Your OpenRouter key" placeholder="Your OpenRouter key" autocomplete="off"><button class="btn">Save</button></form><p class="quiet ${this.keyError ? 'warn' : ''}">${this.keyError ? esc(this.keyError) : 'For AI explanations of your moves, about $0.002 a game. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a>. It stays in this browser.'}</p>`;
-    const forget = store.key && !this.ply ? '<button class="btn small plain" data-act="forget">Remove key</button>' : '';
-    const off = g.chance && !this.grading ? '' : 'disabled';
-    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}${key ? `<button class="btn small main" data-act="key" ${off}>Explain ${key === 1 ? 'the key move' : `the ${key} key moves`}</button>` : ''}<button class="btn small plain" data-act="explain" ${off}>${made ? `Explain ${key ? 'all' : 'the other'} ${gaps} moves` : 'Every move'}</button>${cost || (left ? `<span class="quiet">${left}</span>` : '')}${forget}`;
+    const usd = costOf(store.costs, g.id), cost = usd ? ` for <button class="link" data-act="ai">${money(usd)}</button>` : '';
+    const by = made ? `<p class="quiet">Explained by ${esc(made.by ?? 'AI')}${cost}. It can be wrong.</p>` : '';
+    if (!key) return by;
+    const own = !!apiKey(), free = this.free?.left;
+    if (!own && !free) return by || (free === 0 ? '<p class="quiet">Your free AI reviews are used up this month. <button class="link" data-act="ai">Use your own key</button></p>' : '<p class="quiet">AI can explain your key moves too. <button class="link" data-act="ai">Add a key</button></p>');
+    const left = own ? (this.quota?.paid ? 'About $0.002' : this.quota?.left == null ? '' : `${this.quota.left} free left today`) : `${free} free left this month`;
+    return `${error ? `<p class="quiet warn" role="status">${esc(error)}</p>` : ''}<div class="ask"><button class="btn" data-act="key" ${this.writing ? 'disabled' : ''}>Explain ${key === 1 ? 'my key move' : `my ${key} key moves`} with AI</button><span class="quiet">${left}</span></div>`;
   },
 
   async setKey(key) {
-    this.keyError = !/^sk-or-[\w-]{10,}$/.test(key) ? 'An OpenRouter key starts with sk-or-.' : (await quota(key)).bad ? 'OpenRouter does not accept that key.' : null;
-    if (!this.keyError) { store.key = key; keep(); this.quota = await quota(key); }
-    this.show();
+    const error = !/^sk-or-[\w-]{10,}$/.test(key) ? 'An OpenRouter key starts with sk-or-.' : (await quota(key)).bad ? 'OpenRouter does not accept that key.' : null;
+    if (!error) { store.key = key; keep(); this.quota = await quota(key); this.show(); }
+    return error;
+  },
+  dropKey() { store.key = ''; this.quota = null; keep(); this.meet(); this.show(); },
+
+  // Asks how many reviews are left: on your key, or free ones without a key.
+  meet() {
+    if (apiKey()) { if (!this.quota) { this.quota = {}; quota(apiKey()).then(q => { this.quota = q; if (!this.writing) this.show(); }); } }
+    else if (!this.free) { this.free = {}; freeLeft().then(f => { this.free = f; if (!this.writing) this.show(); }); }
   },
 
   fail(message) {
@@ -939,15 +955,13 @@ const review = {
       const g = games.find(x => x.id === this.id) ?? games.find(x => x.drills.length) ?? games[0];
       this.id = g.id;
       this.data = { ...g, pos: positions(g) };
-      this.moments = [...g.drills].sort((a, b) => b.loss - a.loss).slice(0, 3).sort((a, b) => a.ply - b.ply);
       if (!this.keepPly) this.ply = 0;
-      this.ahead = false;
     }
     if (this.keepPly) this.keepPly = false;
     board.flip(this.data.me === 'b');
     this.show();
     if (this.data.chance && !gradesOf(this.data)) this.grade(this.data);
-    if (apiKey() && !this.quota) { this.quota = {}; quota(apiKey()).then(q => { this.quota = q; if (!this.writing) this.show(); }); }
+    this.meet();
   },
 
   // The whole game in one table, yours on the left.
@@ -957,7 +971,7 @@ const review = {
     const rows = Object.entries(GRADES).map(([k, v]) => [k, v, count(k, true), count(k, false)]).filter(r => r[2] || r[3]);
     const h = habitNow(), n = h && (habitsIn(g)[h.key] ?? 0);
     return `<div class="report"><div class="names"><span></span><b>You</b><i></i><b>Them</b></div>${rows.map(([k, v, a, b]) => `<div><span>${v.name}</span><b style="color:${v.color}">${a}</b>${gradeIcon(k)}<b style="color:${v.color}">${b}</b></div>`).join('')}</div>
-      ${h ? `<p class="rule"><b>Your habit</b> ${h.name}: ${n ? times(n) : 'not once'} in this game.${n ? ` ${h.fix}` : ''}</p>` : ''}<h3 class="gap">Moves</h3>`;
+      ${h ? `<p class="rule"><b>Your habit</b> ${h.name}: ${n ? times(n) : 'not once'} in this game.</p>` : ''}`;
   },
 
   show() {
@@ -970,19 +984,19 @@ const review = {
     }
     if (!g) return draw(coach({ title: 'No games yet.', text: ['Play one, or get your latest games from chess.com.'] }) + `<div class="pad">${this.form()}</div><div class="scroll"></div>`);
     const at = g.pos[this.ply];
-    const early = this.ahead && g.drills.some(d => d.ply === this.ply);
-    const slip = g.drills.find(d => d.ply === (early ? this.ply : this.ply - 1)) ?? (early ? null : this.small.get(g.id)?.[this.ply - 1]);
+    const slip = g.drills.find(d => d.ply === this.ply - 1) ?? this.small.get(g.id)?.[this.ply - 1];
     const grades = gradesOf(g);
     if (this.grading !== g.id) this.look(g);
-    const grade = grades?.[slip ? slip.ply : this.ply - 1];
+    const grade = grades?.[this.ply - 1];
     const lesson = slip && makeLesson(slip.fen, slip.played, slip.before, slip.after);
-    if (slip) walk.open(slip.id, lessonLines(lesson, ['You played', 'Better'])); else walk.close();
-    if (!showStep()) board.set(at.fen, { last: this.ply ? g.moves[this.ply - 1] : null, grade: early ? null : grade,
-      arrows: slip ? (early ? [walk.line ? { uci: slip.before.pv[0], kind: 'good' } : { uci: slip.played, kind: 'danger' }] : slip.after.pv[0] ? [{ uci: slip.after.pv[0], kind: 'danger' }] : []) : [] });
+    if (slip) walk.open(slip.id, [{ name: `Show ${lesson.better[0]?.san}`, tone: 'good', steps: lesson.better }, { name: `Show what ${slip.playedSan} allows`, tone: 'danger', steps: lesson.played }]); else walk.close();
+    if (!showStep()) board.set(at.fen, { last: this.ply ? g.moves[this.ply - 1] : null, grade,
+      arrows: slip && slip.after.pv[0] ? [{ uci: slip.after.pv[0], kind: 'danger' }] : [] });
     bar(g.chance ? g.chance[this.ply] : null);
     const mine = (g.chance ?? g.pos.map(() => 50)).map(w => (g.me === 'w' ? w : 100 - w));
     const n = Math.max(1, mine.length - 1);
-    const xy = mine.map((v, i) => `${((i / n) * 380).toFixed(1)},${(104 - v).toFixed(1)}`);
+    const y = v => 4 + (100 - v) * 0.56;
+    const xy = mine.map((v, i) => `${((i / n) * 380).toFixed(1)},${y(v).toFixed(1)}`);
     const label = (name, elo) => `${esc(name)}${elo ? ` <b>${elo}</b>` : ''}`;
     const about = `<p class="about">${label(g.white, g.whiteElo)} against ${label(g.black, g.blackElo)}${paceText(g.timeControl) ? `, ${paceText(g.timeControl)}` : ''}</p>`;
     const list = allGames();
@@ -994,26 +1008,30 @@ const review = {
     const time = slip ? spent(g, slip.ply) : null;
     const no = f => `${moveNo(f)}${f.split(' ')[1] === 'w' ? '.' : '…'}`;
     const head = text => `${grade ? gradeIcon(grade) : ''}<span>${text}${grade ? ` <em style="color:${GRADES[grade].color}">${GRADES[grade].name}</em>` : ''}</span>`;
-    const note = store.notes[g.id]?.moves?.[slip ? slip.ply : this.ply - 1];
-    const at0 = slip ? slip.ply : this.ply - 1;
+    const at0 = this.ply - 1, note = store.notes[g.id]?.moves?.[at0];
     const words = note ?? (at0 >= 0 ? say(g, at0, { grades, pos: g.pos, lesson: slip && lesson, repeat: slip && repeated(g, slip) }) + (time == null ? '' : ` You spent ${time < 10 ? time.toFixed(1) : Math.round(time)} s on it.`)
       : greet(g, { grades, pos: g.pos }) || 'Step through with the arrow keys.');
     const said = `<h2>${slip ? `${head(`${no(slip.fen)} ${esc(slip.playedSan)}`)}${slip.loss >= 10 ? `<small>−${slip.loss}% win chance</small>` : ''}`
-      : this.ply ? head(`${no(g.pos[this.ply - 1].fen)} ${esc(at.san)}`) : esc(g.opening ?? 'Start')}</h2><div class="talk"><img src="${pieceSrc('wK')}" alt="Coach"><p>${esc(words)}</p></div>`;
-    draw(`<div class="pad"><select id="games" aria-label="Game">${names}</select>${about}
-      ${g.chance ? `<div class="graph-wrap"><svg class="graph" viewBox="0 0 380 108" preserveAspectRatio="none" role="img" aria-label="Your win chance through the game">
-        <path class="area" d="M0,104L${xy.join('L')}L380,104Z"/><line class="mid" x1="0" x2="380" y1="54" y2="54"/><path class="line" d="M${xy.join('L')}"/></svg>
-        <u style="left:${(this.ply / n) * 100}%"></u>${this.moments.map(m => `<i style="left:${(m.ply / n) * 100}%;top:${((104 - mine[m.ply]) / 108) * 100}%"></i>`).join('')}</div>
-      <div class="axis"><span>Your win chance</span><span>Move ${moveNo(g.pos.at(-2)?.fen ?? at.fen)}</span></div>` : `<p id="working" class="working" role="status">Finding the key moments, ${g.progress ?? 0}%</p>`}
-      ${this.stepper()}
-      ${this.moments.length ? `<div class="moments">${this.moments.map(m => `<button data-act="moment" data-ply="${m.ply}" aria-pressed="${m === slip}">${grades ? gradeIcon(grades[m.ply]) : ''}<b>${no(m.fen)} ${esc(m.playedSan)}</b>${m.loss >= 10 ? `<span>−${m.loss}%</span>` : ''}</button>`).join('')}</div>` : g.chance ? '<p class="quiet none">No big mistakes in this game.</p>' : ''}
-      ${this.asking ? this.form() : this.error ? `<p class="quiet none" role="status">${esc(this.error)}</p>` : ''}</div>
-      <div class="said">${said}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? this.should(shouldHave(lesson, slip.before, slip.after)) + walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : slip === false ? '<p class="quiet fine">On a longer look, nothing was clearly better than this move.</p>' : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
-      <div class="foot"><button class="btn main" data-act="from" ${problem(walk.step?.fen ?? at.fen) ? 'disabled' : ''}>Play from here</button><button class="btn plain" data-act="fetch">${this.busy ? esc(this.busy) : 'Get new games'}</button></div>`);
+      : this.ply ? head(`${no(g.pos[this.ply - 1].fen)} ${esc(at.san)}`) : esc(g.opening ?? 'Start')}</h2>${this.ply ? '' : about}<div class="talk"><img src="${pieceSrc('wK')}" alt="Coach"><p>${esc(words)}</p></div>`;
+    const status = this.writing?.id === g.id ? `<p id="writing" class="quiet" role="status">${this.writingText()}</p>` : this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : '';
+    const others = g.moves.filter((_, i) => !store.notes[g.id]?.moves[i]).length;
+    const every = apiKey() && grades && !this.writing && others > 4 ? `<button data-act="explain">Explain every move with AI</button>` : '';
+    const moves = moveList(g.pos.slice(1).map(p => p.san), this.ply, slips, g.start, grades);
+    draw(`<div class="pad"><div class="which"><select id="games" aria-label="Game">${names}</select>
+        <details class="menu"><summary class="btn" aria-label="More"><i></i><i></i><i></i></summary><div><button data-act="from" ${problem(walk.step?.fen ?? at.fen) ? 'disabled' : ''}>Play from here</button><button data-act="fetch">Get new games</button>${every}<button data-act="ai">AI key and costs</button></div></details></div>
+      ${this.busy ? `<p id="busy" class="quiet none" role="status">${esc(this.busy)}</p>` : this.asking ? `<div class="none">${this.form()}</div>` : this.error ? `<p class="quiet none" role="status">${esc(this.error)}</p>` : ''}
+      ${g.chance ? `<div class="graph-wrap" title="Your win chance"><svg class="graph" viewBox="0 0 380 64" preserveAspectRatio="none" role="img" aria-label="Your win chance through the game">
+        <path class="area" d="M0,64L${xy.join('L')}L380,64Z"/><line class="mid" x1="0" x2="380" y1="32" y2="32"/><path class="line" d="M${xy.join('L')}"/></svg>
+        ${this.ply ? `<u style="left:${(this.ply / n) * 100}%"></u>` : ''}${(grades ? this.keyMoves(g) : []).map(i => `<i class="${i === this.ply - 1 ? 'on' : ''}" style="left:${((i + 1) / n) * 100}%;top:${(y(mine[i + 1]) / 64) * 100}%;background:${GRADES[grades[i]].color}"></i>`).join('')}</div>` : `<p id="working" class="working" role="status">Finding the key moments, ${g.progress ?? 0}%</p>`}</div>
+      <div class="scroll read"><div class="said">${said}${this.ply && note ? '<p class="quiet by">Written by AI. It can be wrong.</p>' : ''}</div>
+        ${this.ply ? status : `${status || (g.chance ? this.ai(g) : '')}${grades ? this.report(g, grades) : ''}`}
+        ${slip ? (walk.step ? '' : this.should(shouldHave(lesson, slip.before, slip.after))) + walk.html(esc, true) + (walk.step ? '' : remember(lesson)) : slip === false ? '<p class="quiet fine">On a longer look, nothing was clearly better than this move.</p>' : ''}</div>
+      ${this.ply && !walk.step ? `<div class="head"><h3>Moves</h3><button class="btn plain small" data-act="from" ${problem(walk.step?.fen ?? at.fen) ? 'disabled' : ''}>Play from here</button></div><div class="scroll list">${moves}</div>` : ''}
+      <div class="foot">${this.stepper()}</div>`, `${g.id} ${this.ply}`);
   },
 
   should({ san, why }) {
-    return `<button class="should" data-act="should">${gradeIcon('best')}<b>Should’ve played ${esc(san)}</b><span>${esc(why)}</span></button>`;
+    return `<div class="should">${gradeIcon('best')}<h3>Should’ve played ${esc(san)}</h3><p>${esc(why)}</p></div>`;
   },
 
   form() {
@@ -1069,7 +1087,7 @@ const review = {
     for (const g of list) {
       const r = await analyseGame(engine, g, { movetime: 80, recheck: 400, book: await book, onProgress: p => {
         this.busy = `Analysing ${done + 1} of ${list.length}, ${Math.round(p * 100)}%`;
-        const b = panel.querySelector(mode === 'review' ? '[data-act=fetch]' : '.name button');
+        const b = panel.querySelector(mode === 'review' ? '#busy' : '.name button');
         if (b) b.textContent = this.busy;
       } });
       r.added = Date.now();
@@ -1087,16 +1105,15 @@ const review = {
   act(name, el) {
     if (name === 'dismiss') { this.notice = null; this.enter(); }
     if (name === 'next' || name === 'prev') { const to = this.tour()[name]; if (to != null) this.browse(to + 1); }
-    if (name === 'should') { walk.line = 1; walk.go(0); }
-    if (name === 'moment') { walk.close(); this.ply = Number(el.dataset.ply); this.ahead = true; this.show(); }
+    if (name === 'top') this.browse(0);
+    if (name === 'back' || name === 'on') this.browse(this.ply + (name === 'on' ? 1 : -1));
     if (name === 'from') play.begin(walk.step?.fen ?? this.data.pos[this.ply].fen, this.data.me, { mode: 'review', id: this.id, ply: this.ply });
     if (name === 'explain') this.explain(this.data);
-    if (name === 'forget') { store.key = ''; this.quota = null; keep(); this.show(); }
     if (name === 'key') this.explain(this.data, true);
-    if (name === 'costs') costPanel.open();
+    if (name === 'ai') aiPanel.open();
     if (name === 'fetch') { if (store.player) this.fetchGames(store.player); else { this.asking = true; this.show(); $('#player').focus(); } }
   },
-  browse(ply) { if (this.data) { walk.close(); this.ahead = false; this.ply = Math.max(0, Math.min(this.data.moves.length, ply)); this.show(); } },
+  browse(ply) { if (this.data) { walk.close(); this.ply = Math.max(0, Math.min(this.data.moves.length, ply)); this.show(); } },
   arrow(d) { if (walk.step) walk.go(walk.at + d); else this.browse(this.ply + d); },
 };
 
@@ -1128,13 +1145,15 @@ panel.addEventListener('click', e => {
     review.browse(Math.round(((e.clientX - r.left) / r.width) * review.data.moves.length));
   }
 });
+const shut = () => { const m = panel.querySelector('details.menu[open]'); if (m) m.open = false; return m; };
+document.addEventListener('click', e => { if (!e.target.closest('.menu > summary')) shut(); });
 panel.addEventListener('input', e => {
   if (e.target.id === 'range') { store.elo = Number(e.target.value); $('#rating').textContent = store.elo; keep(); }
   if (e.target.id === 'stop') { store.stop = e.target.checked; keep(); }
   if (e.target.id === 'games') { review.pick(e.target.value); review.enter(); $('#games').focus(); }
 });
 panel.addEventListener('change', e => { if (e.target.id === 'fen') play.paste(e.target.value); });
-panel.addEventListener('submit', e => { e.preventDefault(); if (e.target.matches('.key')) review.setKey($('#key').value.trim()); else review.fetchGames($('#player').value.trim()); });
+panel.addEventListener('submit', e => { e.preventDefault(); review.fetchGames($('#player').value.trim()); });
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return;
   if (e.target.matches('[role=tab]') && e.key.startsWith('Arrow')) {
@@ -1143,6 +1162,7 @@ addEventListener('keydown', e => {
     $(`#tab-${mode}`).focus();
     return;
   }
+  if (e.key === 'Escape') shut()?.firstElementChild.focus();
   if (e.key === 'ArrowLeft') modes[mode].arrow?.(-1);
   else if (e.key === 'ArrowRight') modes[mode].arrow?.(1);
   else if (e.key === 'h') (panel.querySelector('[data-act=step], [data-act=solve]') ?? panel.querySelector('[data-act=hint]'))?.click();
@@ -1152,8 +1172,11 @@ addEventListener('keydown', e => {
 engine.failed.then(() => draw(coach({ tag: 'Engine stopped', tone: 'danger', title: 'The chess engine could not start.', text: ['Start the app with ./lvdvs instead of opening the file directly, then reload.'] })));
 
 if (!atHome) offerExtension($('#get-extension'), $('#get'));
-const costPanel = new CostPanel($('#costs'), { costs: () => store.costs, synced: () => !!shared.state(), key: async () => (apiKey() ? quota(apiKey()) : null) });
-$('#costs-open').addEventListener('click', () => costPanel.open());
+const aiPanel = new AiPanel($('#ai'), { costs: () => store.costs, synced: () => !!shared.state(), key: () => ({ any: !!apiKey(), own: !!store.key }), quota: async () => (apiKey() ? quota(apiKey()) : null),
+  free: () => review.free?.left, save: key => review.setKey(key), drop: () => review.dropKey(), changed: () => { if (mode === 'play' && !play.game && !play.custom) play.setup(); } });
+$('#ai-open').addEventListener('click', () => aiPanel.open());
+$('#about-open').addEventListener('click', () => $('#about').showModal());
+$('#about').addEventListener('click', e => { if (e.target.id === 'about' || e.target.closest('[data-close]')) $('#about').close(); });
 const syncPanel = new SyncPanel($('#sync'), $('#sync-open'), shared, { now: syncNow, changed: refresh });
 keep();
 syncNow();

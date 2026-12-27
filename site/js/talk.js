@@ -106,8 +106,8 @@ export function greet(g, { grades, pos }) {
 
   const big = [...g.drills].sort((a, b) => b.loss - a.loss)[0];
   const next = !g.drills.length ? 'No big mistakes to look at. Step through and enjoy it.'
-    : g.drills.length === 1 ? `There is one moment to look at: ${at(big.ply)}.`
-    : `Start with ${at(big.ply)}, the biggest of your ${g.drills.length} slips.`;
+    : story.includes(at(big.ply)) ? ''
+    : `Your ${g.drills.length === 1 ? 'one big' : 'most costly'} slip was ${at(big.ply)}.`;
   return [story, praise, next].filter(Boolean).join(' ');
 }
 

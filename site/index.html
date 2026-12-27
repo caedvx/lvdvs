@@ -37,10 +37,15 @@
   </section>
   <aside class="panel" id="panel" aria-live="polite"><div class="coach"><h2 id="boot">Loading</h2><p id="boot-why"></p></div></aside>
 </main>
-<footer><a href="https://github.com/caedvx/lvdvs">Source code</a>, AGPL-3. Uses Stockfish and Maia-3, both GPL-3. Runs in your browser. AI explanations, with your own key, go to OpenRouter. Sync, if you turn it on, is encrypted here first. <button type="button" id="costs-open" class="link">AI costs</button></footer>
+<footer><a href="https://github.com/caedvx/lvdvs">Source code</a><button type="button" id="about-open" class="link">About</button><button type="button" id="ai-open" class="link">AI key and costs</button></footer>
 <dialog id="sync" class="sheet" aria-labelledby="sync-title"></dialog>
 <dialog id="get" class="sheet" aria-labelledby="get-title"></dialog>
-<dialog id="costs" class="sheet" aria-labelledby="costs-title"></dialog>
+<dialog id="ai" class="sheet" aria-labelledby="ai-title"></dialog>
+<dialog id="about" class="sheet" aria-labelledby="about-title"><h2 id="about-title" class="caps">About</h2>
+  <p>LVDVS runs in your browser. Your games stay here unless you turn on Sync, which encrypts them first.</p>
+  <p>AI explanations are optional. They send the moves to OpenRouter, never your name.</p>
+  <p class="quiet">Free software under AGPL-3. The engine is <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> and the opponent is <a href="https://github.com/CSSLab/maia-platform-frontend">Maia-3</a>, both GPL-3.</p>
+  <button type="button" class="btn plain close" data-close>Close</button></dialog>
 <script src="js/boot.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

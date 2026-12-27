@@ -37,7 +37,7 @@ test('the opening line tells how the game went', () => {
   const line = f => Array.from({ length: 21 }, (_, i) => f(i));
   assert.match(told(line(i => 50 + i * 2), '1-0'), /yours from the opening/);
   assert.match(told(line(i => (i < 8 ? 10 : 90)), '1-0'), /comeback/);
-  assert.match(told(line(i => (i < 11 ? 90 : 10)), '0-1', [{ ply: 10, loss: 80 }]), /winning game here\. It turned on move 6\..*one moment to look at: move 6/);
+  assert.match(told(line(i => (i < 11 ? 90 : 10)), '0-1', [{ ply: 10, loss: 80 }]), /winning game here\. It turned on move 6\.(?!.*slip was move 6)/);
   assert.match(told(line(() => 95), '0-1'), /not because of the position/);
   assert.match(told(line(() => 50), '1/2-1/2'), /draw/i);
   assert.match(told(line(() => 50), '*'), /together/);

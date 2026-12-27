@@ -1,3 +1,6 @@
+// Chromium has no `browser` by itself.
+globalThis.browser ??= globalThis.chrome;
+
 export const DEFAULTS = { takeOver: false, player: '', app: 'https://lvdvs.caedvx.com' };
 export const HOST = { origins: ['https://www.chess.com/*'] };
 

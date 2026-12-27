@@ -4,3 +4,5 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.chess.com https://openrouter.ai https://sync.caedvx.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 /vendor/*
   Cache-Control: public, max-age=604800
+/extension/*.xpi
+  Content-Type: application/x-xpinstall

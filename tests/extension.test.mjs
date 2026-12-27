@@ -7,6 +7,7 @@ import { playMoves } from '../extension/src/tcn.js';
 import { cleanApp } from '../extension/src/settings.js';
 import { readLink, readPgn } from '../site/js/intake.js';
 import { spent } from '../site/js/study.js';
+import { browserKind, newer } from '../site/js/get-extension.js';
 import '../extension/src/match.js';
 
 const { reviewLink, pageGame, isBotPage } = globalThis.lvdvsMatch;
@@ -134,4 +135,12 @@ test('bot games are read from the board', () => {
   for (const bad of [undefined, 'hello', '1. e4 Ke2 1-0', 'x'.repeat(300_000)]) assert.throws(() => fromPage({ pgn: bad }));
   assert.ok(['/play/computer', '/game/computer/12', '/analysis/game/computer/12?tab=review', '/play/computer/grook'].every(isBotPage));
   assert.ok(!isBotPage('/game/live/12'));
+});
+
+test('the site knows which browser it is in and what is newer', () => {
+  assert.equal(browserKind('Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0'), 'firefox');
+  assert.equal(browserKind('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'), 'chromium');
+  assert.equal(browserKind('Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36'), null);
+  assert.equal(browserKind('Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/19.0 Safari/605.1.15'), null);
+  assert.ok(newer('0.10.0', '0.9.1') && newer('1.0', '0.9.9') && !newer('0.4.0', '0.4.0') && !newer('0.3.9', '0.4.0'));
 });

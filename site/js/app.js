@@ -10,6 +10,7 @@ import { GRADES, gradeIcon, gradeMove, readOpening, unpack } from './grade.js';
 import { HABITS, habitOf, habitsIn, tally } from './habits.js';
 import { comment, greet, repeated, say } from './talk.js';
 import { CostPanel, costOf, money, newRun } from './costs.js';
+import { offerExtension } from './get-extension.js';
 import { Walk } from './walk.js';
 import { NAME, THEMES, VALUE, explainMistake, hintFor, side, toMove } from './coach.js';
 import { analyseGame, evaluate, gradeGame, isBigMistake, loss, makeDrill, paceText, positions, readGame, spent, thrown } from './study.js';
@@ -1112,6 +1113,7 @@ addEventListener('keydown', e => {
 });
 engine.failed.then(() => draw(coach({ tag: 'Engine stopped', tone: 'danger', title: 'The chess engine could not start.', text: ['Start the app with ./lvdvs instead of opening the file directly, then reload.'] })));
 
+if (!atHome) offerExtension($('#get-extension'), $('#get'));
 const costPanel = new CostPanel($('#costs'), { costs: () => store.costs, synced: () => !!shared.state(), key: async () => (apiKey() ? quota(apiKey()) : null) });
 $('#costs-open').addEventListener('click', () => costPanel.open());
 const syncPanel = new SyncPanel($('#sync'), $('#sync-open'), shared, { now: syncNow, changed: refresh });

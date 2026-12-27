@@ -9,7 +9,9 @@ async function review({ game, names }, tab) {
   return { ok: true, source: found.source };
 }
 
-browser.runtime.onMessage.addListener((message, sender) => {
-  if (message?.type !== 'review' || sender.id !== browser.runtime.id) return undefined;
-  return review(message, sender.tab).catch(e => ({ ok: false, why: e.message }));
+// Not every browser waits for a returned promise, so the answer goes back by hand.
+browser.runtime.onMessage.addListener((message, sender, answer) => {
+  if (message?.type !== 'review' || sender.id !== browser.runtime.id) return false;
+  review(message, sender.tab).catch(e => ({ ok: false, why: e.message })).then(answer);
+  return true;
 });

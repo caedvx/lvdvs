@@ -1,4 +1,5 @@
 (() => {
+  const browser = globalThis.browser ?? globalThis.chrome;
   const { find, readsReview, saysReview, isBotPage } = globalThis.lvdvsMatch;
   let takeOver = false;
   let passing = false;
@@ -12,21 +13,15 @@
   const names = () => [...new Set([...document.querySelectorAll('a[href*="/member/"]')]
     .map(a => /\/member\/([\w-]{2,30})/.exec(a.href)?.[1]).filter(Boolean))].slice(0, 4);
 
-  // Games against bots have no address to look up, so they are read from the board on the page.
-  function boardGame() {
-    for (const el of document.querySelectorAll('wc-chess-board, chess-board')) {
-      try {
-        const g = el.wrappedJSObject?.game;
-        if (g && ['1-0', '0-1', '1/2-1/2'].includes(String(g.getResult()))) return { g, el };
-      } catch {}
-    }
-    return null;
-  }
-  function readBoard() {
-    const { g, el } = boardGame();
-    // The board forgets the player's side when a game ends, but still shows it from there.
-    const side = el.classList.contains('flipped') ? 'b' : 'w';
-    return { kind: 'page', pgn: String(g.getPGN()), side };
+  // Games against bots have no address to look up, so they come from the board on the page (board.js).
+  // `whole` asks for the moves too. Null while no game on the page is over.
+  function askBoard(whole = false) {
+    let answer = null;
+    const hear = e => { answer = e.detail; };
+    document.addEventListener('lvdvs-board', hear);
+    document.dispatchEvent(new CustomEvent('lvdvs-ask', { detail: whole ? 'game' : 'over' }));
+    document.removeEventListener('lvdvs-board', hear);
+    try { return JSON.parse(answer); } catch { return null; }
   }
 
   // The game behind a review control. Their control only appears once a game is over.
@@ -34,7 +29,7 @@
     const hit = isBotPage(location.href) ? null : find(path, location.href);
     if (hit) return hit;
     const el = path.find(n => n.nodeType === 1 && n.matches('a, button, [role=button]'));
-    return el && saysReview(el) && boardGame() ? { el, game: { kind: 'page' } } : null;
+    return el && saysReview(el) && askBoard() ? { el, game: { kind: 'page' } } : null;
   }
 
   // chess.com's own review, exactly as if the extension were not there.
@@ -50,7 +45,7 @@
     busy = true;
     document.documentElement.style.cursor = 'progress';
     const slow = new Promise(r => setTimeout(r, 12000, { ok: false, why: 'timeout' }));
-    const ask = async () => browser.runtime.sendMessage({ type: 'review', game: game.kind === 'page' ? readBoard() : game, names: names() });
+    const ask = async () => browser.runtime.sendMessage({ type: 'review', game: game.kind === 'page' ? { kind: 'page', ...askBoard(true) } : game, names: names() });
     const result = await Promise.race([ask(), slow]).catch(e => ({ ok: false, why: String(e) }));
     document.documentElement.style.cursor = '';
     busy = false;

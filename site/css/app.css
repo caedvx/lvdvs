@@ -196,3 +196,5 @@ select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--edg
 @media (max-width: 900px) { .tabs nav { display: contents; } .tabs .sync-open { padding: 0 8px; } .sheet output { font-size: 15px; letter-spacing: 0; } }
 .link { padding: 0; border: 0; background: none; color: var(--dim); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } .link:hover { color: var(--text); } .tutor > .link { font-size: 12px; }
 .costs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .costs div { padding: 10px 14px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--s2); } .costs dt { color: var(--muted); font-size: 13px; } .costs dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#get-extension { margin: 0 12px 0 auto; border-color: var(--edge); } a.btn { display: inline-flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; } .sheet ol { margin-bottom: 0; padding-left: 20px; } .sheet li + li { margin-top: 6px; }
+@media (max-width: 900px) { #get-extension { display: none; } }

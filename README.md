@@ -57,15 +57,18 @@ The Caedvx and Imperial sets are generated: `python tools/build-pieces.py site/l
 
 ```sh
 cd extension
-npx web-ext lint -s .
+npx web-ext lint --self-hosted -s .
 ```
 
-Signed builds for Firefox and Zen are on the releases page. To try changes: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, `extension/manifest.json`. It talks to `www.chess.com`, `api.chess.com` and the LVDVS address in its popup, and only after you ask for a review of a finished game.
+Install it with the button on [lvdvs.caedvx.com](https://lvdvs.caedvx.com). Firefox and Zen then update it by themselves from `site/extension/updates.json`. Chrome, Brave, Edge and other Chromium browsers load it unpacked from a zip, and the site says when there is a new version.
 
-Signing needs an addons.mozilla.org API key in `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`:
+To try changes: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, `extension/manifest.json`. It talks to `www.chess.com`, `api.chess.com` and the LVDVS address in its popup, and only after you ask for a review of a finished game. On lvdvs.caedvx.com it only tells the page its version.
+
+A release needs an addons.mozilla.org API key in `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`:
 
 ```sh
 npx web-ext sign -s extension --channel unlisted
+node tools/build-extension.mjs web-ext-artifacts/<signed>.xpi
 ```
 
 ## Licence

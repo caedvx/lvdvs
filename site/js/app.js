@@ -803,14 +803,14 @@ const review = {
     return true;
   },
 
-  // The moves that decided the game: your slips and finds, and their gifts. One request holds them all.
+  // Your moves that decided the game, slips and finds. One request holds them all.
   keyMoves(g) {
     const grades = gradesOf(g);
     if (!grades) return g.drills.map(d => d.ply);
     const mine = i => (new Chess(g.start).turn() === g.me) === (i % 2 === 0);
     const jump = i => Math.abs(g.chance[i + 1] - g.chance[i]);
     const slips = new Set(g.drills.map(d => d.ply));
-    return grades.map((_, i) => i).filter(i => slips.has(i) || (mine(i) ? GRADES[grades[i]].key : ['brilliant', 'great', 'blunder'].includes(grades[i])))
+    return grades.map((_, i) => i).filter(i => mine(i) && (slips.has(i) || GRADES[grades[i]].key))
       .sort((a, b) => slips.has(b) - slips.has(a) || jump(b) - jump(a)).slice(0, 22).sort((a, b) => a - b);
   },
 

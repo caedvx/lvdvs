@@ -160,11 +160,11 @@ export class Board {
     // Top right like chess.com, unless an arrow runs through that corner.
     const [x, y] = this.at(this.last.slice(2, 4));
     const spots = [[0.87, 0.09], [0.13, 0.09], [0.87, 0.87], [0.13, 0.87]].map(([a, b]) => [Math.min(7.8, Math.max(0.2, x + a)), Math.min(7.8, Math.max(0.22, y + b))]);
-    const clear = ([a, b]) => this.arrows.every(({ uci }) => {
-      const [p, q] = [this.at(uci.slice(0, 2)), this.at(uci.slice(2, 4))].map(v => v.map(n => n + 0.5));
-      const d = [q[0] - p[0], q[1] - p[1]], t = Math.max(0, Math.min(1, ((a - p[0]) * d[0] + (b - p[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2)));
+    const clear = ([a, b]) => this.arrows.every(({ uci }) => this.route(uci).every((q, i, all) => {
+      if (!i) return true;
+      const p = all[i - 1], d = [q[0] - p[0], q[1] - p[1]], t = Math.max(0, Math.min(1, ((a - p[0]) * d[0] + (b - p[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2)));
       return Math.hypot(a - p[0] - t * d[0], b - p[1] - t * d[1]) > 0.42;
-    });
+    }));
     const [a, b] = spots.find(clear) ?? spots[0];
     this.badge.style.left = `${a * 12.5}%`;
     this.badge.style.top = `${b * 12.5}%`;
@@ -185,17 +185,37 @@ export class Board {
       cell.classList.toggle('take', !!m?.captured);
       cell.dataset.mark = this.marks[sq] ?? '';
     }
-    this.overlay.replaceChildren(...this.arrows.map(({ uci, kind }) => this.arrow(uci, kind)));
+    const drawn = JSON.stringify([this.arrows, this.flipped]);
+    if (drawn !== this.drawn) this.overlay.replaceChildren(...this.arrows.map(({ uci, kind }, i) => this.arrow(uci, kind, i)));
+    this.drawn = drawn;
     this.root.classList.toggle('live', this.active || !!this.edit);
   }
 
-  arrow(uci, kind) {
-    const [x1, y1] = this.at(uci.slice(0, 2)).map(v => v + 0.5);
-    const [x2, y2] = this.at(uci.slice(2, 4)).map(v => v + 0.5);
-    const len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
-    const p = (along, across) => `${x1 + dx * along - dy * across},${y1 + dy * along + dx * across}`;
-    const tip = len - 0.27, neck = tip - 0.34, from = 0.27;
-    return svg('polygon', { class: kind, points: [p(from, 0.075), p(neck, 0.075), p(neck, 0.21), p(tip, 0), p(neck, -0.21), p(neck, -0.075), p(from, -0.075)].join(' ') });
+  // The corners an arrow runs through. A knight's arrow turns the way the knight does.
+  route(uci) {
+    const [a, b] = [uci.slice(0, 2), uci.slice(2, 4)].map(sq => this.at(sq).map(v => v + 0.5));
+    const w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+    return w * h === 2 ? [a, h > w ? [a[0], b[1]] : [b[0], a[1]], b] : [a, b];
+  }
+
+  arrow(uci, kind, i) {
+    const route = this.route(uci), [start, second] = route, end = route.at(-1), before = route.at(-2);
+    const toward = (p, q, by) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) / d) * by, p[1] + ((q[1] - p[1]) / d) * by]; };
+    const tail = toward(start, second, 0.3), tip = toward(end, before, 0.1), neck = toward(end, before, 0.4);
+    const across = [(tip[1] - neck[1]) * 0.63, (neck[0] - tip[0]) * 0.63];
+    const line = [tail, ...route.slice(1, -1), neck].map(p => p.join()).join(' ');
+    const head = [tip, [neck[0] + across[0], neck[1] + across[1]], [neck[0] - across[0], neck[1] - across[1]]].map(p => p.join()).join(' ');
+    const fade = (id, name) => {
+      const el = svg('linearGradient', { id, class: name, gradientUnits: 'userSpaceOnUse', x1: tail[0], y1: tail[1], x2: neck[0], y2: neck[1] });
+      el.append(svg('stop', { offset: 0, 'stop-opacity': 0.1 }), svg('stop', { offset: 0.6 }));
+      return el;
+    };
+    const g = svg('g', { class: kind });
+    g.append(fade(`rim${i}`, 'rim'), fade(`tail${i}`, ''), svg('polyline', { class: 'rim', points: line, stroke: `url(#rim${i})` }), svg('polygon', { class: 'rim', points: head }),
+      svg('polyline', { points: line, stroke: `url(#tail${i})` }), svg('polygon', { points: head }));
+    const back = toward(end, before, 0.35);
+    g.style.setProperty('--from', `${back[0] - end[0]}px, ${back[1] - end[1]}px`);
+    return g;
   }
 
   squareAt(x, y) {

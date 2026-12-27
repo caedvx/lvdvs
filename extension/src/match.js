@@ -21,9 +21,12 @@
     return m ? { kind: m[1] ?? m[2] ?? null, id: m[3] } : null;
   }
 
+  const isBotPage = href => /\/(?:computer|bots?)(?:\/|$)/.test(parse(href)?.pathname ?? '');
+
   const label = el => (el.getAttribute?.('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
   const isControl = el => el.matches?.('a, button, [role=button]');
-  const saysReview = el => isControl(el) && (TEXT.test(label(el)) || TEXT.test((el.textContent || '').replace(/\s+/g, ' ').trim()));
+  const readsReview = el => isControl(el) && TEXT.test((el.textContent || '').replace(/\s+/g, ' ').trim());
+  const saysReview = el => isControl(el) && (TEXT.test(label(el)) || readsReview(el));
 
   // Links near the control, for pages whose own address has no game in it.
   function nearby(el) {
@@ -53,5 +56,5 @@
     return null;
   }
 
-  globalThis.lvdvsMatch = { reviewLink, pageGame, saysReview, find };
+  globalThis.lvdvsMatch = { reviewLink, pageGame, isBotPage, readsReview, saysReview, find };
 })();

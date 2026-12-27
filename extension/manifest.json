@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LVDVS Review",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Adds a button on chess.com that opens the finished game in LVDVS.",
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
   "permissions": ["storage"],

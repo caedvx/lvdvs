@@ -35,6 +35,23 @@ export function fromCallback(data, { kind, id, me = '' }) {
   return { pgn, side: sideOf(h.White, h.Black, me) };
 }
 
+// A finished game read from the board on the page. Only the moves and a few names are kept.
+export function fromPage({ pgn, side }) {
+  if (typeof pgn !== 'string' || pgn.length > 200_000) throw new Error('The board gave no game.');
+  const chess = new Chess();
+  chess.loadPgn(pgn);
+  const h = chess.getHeaders(), sans = chess.history();
+  if (!['1-0', '0-1', '1/2-1/2'].includes(h.Result)) throw new Error('This game is not finished.');
+  if (h.Variant && !/^(standard|chess)$/i.test(h.Variant)) throw new Error(`Unsupported game type ${h.Variant}`);
+  if (!sans.length) throw new Error('This game has no moves.');
+  const known = v => (v && !['null', 'undefined', '?'].includes(v) ? v : null);
+  const clean = new Chess(h.FEN || START);
+  for (const san of sans) clean.move(san);
+  const tags = { Event: h.Event, Site: 'Chess.com', Date: h.Date, White: known(h.White) ?? 'Guest', Black: known(h.Black) ?? 'Guest', Result: h.Result, WhiteElo: known(h.WhiteElo), BlackElo: known(h.BlackElo), TimeControl: known(h.TimeControl) };
+  for (const [k, v] of Object.entries(tags)) if (known(v)) clean.setHeader(k, quote(v));
+  return { pgn: clean.pgn(), side: ['w', 'b'].includes(side) ? side : null, source: 'page' };
+}
+
 // Null when the name is unknown: LVDVS then goes by the name it has.
 function sideOf(white, black, me) {
   const same = n => !!me && n?.toLowerCase() === me.toLowerCase();

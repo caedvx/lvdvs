@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Chess } from '../extension/vendor/chess.js';
-import { fromCallback, getGame, reviewUrl } from '../extension/src/chesscom.js';
+import { fromCallback, fromPage, getGame, reviewUrl } from '../extension/src/chesscom.js';
 import { playMoves } from '../extension/src/tcn.js';
 import { cleanApp } from '../extension/src/settings.js';
 import { readLink, readPgn } from '../site/js/intake.js';
 import { spent } from '../site/js/study.js';
 import '../extension/src/match.js';
 
-const { reviewLink, pageGame } = globalThis.lvdvsMatch;
+const { reviewLink, pageGame, isBotPage } = globalThis.lvdvsMatch;
 const games = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url)));
 const by = name => games.find(g => g.name === name);
 const official = g => { const c = new Chess(); c.loadPgn(g.api.pgn); return c.history({ verbose: true }); };
@@ -123,4 +123,15 @@ test('app address accepts https and this computer only', () => {
   assert.equal(cleanApp('https://lvdvs.caedvx.com/review'), 'https://lvdvs.caedvx.com');
   assert.equal(cleanApp('http://127.0.0.1:8471/'), 'http://127.0.0.1:8471');
   for (const no of ['http://example.com', 'javascript:alert(1)', 'nope']) assert.equal(cleanApp(no), null);
+});
+
+test('bot games are read from the board', () => {
+  const pgn = result => `[Event "Play vs Bot"]\n[Site "Chess.com"]\n[Date "2026.12.27"]\n[White "null"]\n[Black "Grook"]\n[Result "${result}"]\n[BlackElo "300"]\n[WhiteElo "null"]\n\n1. f3 e5 {HELLO, FRIEND?!...Maybe.} 2. g4 Qh4# {"Ready"?} ${result}`;
+  const found = fromPage({ pgn: pgn('0-1'), side: 'w' });
+  const { game } = readLink(new URL(reviewUrl('https://x.test', found)).hash);
+  assert.deepEqual([game.white, game.black, game.blackElo, game.whiteElo, game.result, game.me, game.moves.length], ['Guest', 'Grook', 300, null, '0-1', 'w', 4]);
+  assert.throws(() => fromPage({ pgn: pgn('*') }), /not finished/);
+  for (const bad of [undefined, 'hello', '1. e4 Ke2 1-0', 'x'.repeat(300_000)]) assert.throws(() => fromPage({ pgn: bad }));
+  assert.ok(['/play/computer', '/game/computer/12', '/analysis/game/computer/12?tab=review', '/play/computer/grook'].every(isBotPage));
+  assert.ok(!isBotPage('/game/live/12'));
 });

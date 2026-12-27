@@ -24,7 +24,7 @@ Chess trainer for a beginner that runs in the browser. Approved 2026-12-26.
 - `js/look.js` board looks. `js/board.js`, `js/app.js` interface.
 - `tools/build-seed.mjs` turns a PGN file into `private/seed.json`, which only the local server serves.
 - `js/intake.js` opens `/review#pgn=...&side=w|b`. The PGN is untrusted: size, move and variant checks, and every value is escaped.
-- `extension/` adds its own button beside chess.com's Game Review; taking over theirs is a switch, off by default. Order: `/callback/<live|daily>/game/<id>` (undocumented), then the public monthly archive, then chess.com's own review. Moves use a two-character code per move; some daily games store castling as king takes rook.
+- `extension/` adds its own button beside chess.com's Game Review; taking over theirs is a switch, off by default. Bot games have no address to look up, so a finished one is read from the board on the page (`boardGame`). Order: `/callback/<live|daily>/game/<id>` (undocumented), then the public monthly archive, then chess.com's own review. Moves use a two-character code per move; some daily games store castling as king takes rook.
 - No file may be named like a tracker (`analyse.js` was blocked by EasyPrivacy).
 
 **System sheet**

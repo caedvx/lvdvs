@@ -1,5 +1,6 @@
 import { Chess } from '../vendor/chess.js';
 import { NAME, VALUE, loose, toMove } from './coach.js';
+import { winChance } from './engine.js';
 
 const other = c => (c === 'w' ? 'b' : 'w');
 const POINTS = ['', 'a pawn', 'the value of two pawns', 'a piece', 'more than a piece', 'a rook', 'more than a rook', 'more than a rook', 'more than a rook', 'a queen'];
@@ -299,4 +300,34 @@ export function makeLesson(fen, uci, before, after) {
     rule = bestMove.isKingsideCastle() || bestMove.isQueensideCastle() ? 'castle' : best.text.includes('starting square') ? 'develop' : reply?.san.includes('+') ? 'forcing' : 'plan';
   }
   return { me, fen, why, rule: RULES[rule], kind: rule, played, better, lost, won };
+}
+
+// What the better move does about the reply that punished the played one.
+function defused(fen, best, played) {
+  const answer = played[1];
+  if (!answer || answer.mine || answer.uci.slice(2, 4) === played[0].uci.slice(2, 4)) return '';
+  const chess = new Chess(tryMove(new Chess(fen), best).after);
+  const was = tryMove(new Chess(answer.before), answer.uci), now = tryMove(chess, answer.uci), san = answer.san.replace(/[+#]/, '');
+  if (!now) return `It rules out ${san}.`;
+  if (/[+#]/.test(was.san) && !/[+#]/.test(now.san)) return `After it, ${san} is no longer check.`;
+  if (!was.captured) return '';
+  const lost = NAME[was.captured], guards = f => new Chess(f).attackers(was.to, was.color === 'w' ? 'b' : 'w').length;
+  if (!now.captured) return `Your ${lost} is no longer on ${was.to} for them to take.`;
+  return now.captured === was.captured && !guards(was.after) && guards(now.after) ? `Your ${lost} on ${was.to} is guarded then.` : '';
+}
+
+// The move that should have been played, and what it does better.
+export function shouldHave({ fen, played, better, lost, won }, before, after) {
+  const { san, uci, quiet, text } = better[0], end = better.at(-1).net, bad = played[0].san;
+  if (before.mate > 0 && before.mate <= 5) return { san, uci, why: before.mate === 1 ? 'It is checkmate.' : `It forces checkmate in ${before.mate} moves.${quiet ? '' : ` ${text}`}` };
+  const facts = [], stop = defused(fen, uci, played);
+  if (text !== 'A quiet move.' && !(quiet && stop)) facts.push(text);
+  if (stop && (quiet || !facts.length)) facts.push(stop);
+  if (after.mate > 0 && !(before.mate < 0)) facts.push(`${bad} lets them checkmate you, this does not.`);
+  else if (won > 0 && end > 0) facts.push(`You win ${amount(won)}.`);
+  else if (lost > 0 && end >= 0) facts.push(`${bad} loses ${amount(lost)}, this does not.`);
+  else if (lost > 0 && -end < lost) facts.push(`You lose only ${amount(-end)} instead of ${amount(lost)}.`);
+  const [stay, drop] = [winChance(before.cp), winChance(-after.cp)].map(Math.round);
+  if (!facts.length || (facts.length < 2 && stay - drop >= 5)) facts.push(`Your win chance stays at ${stay}% instead of ${drop}%.`);
+  return { san, uci, why: facts.join(' ') };
 }

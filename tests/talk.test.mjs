@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRADES } from '../site/js/grade.js';
 import { positions } from '../site/js/study.js';
+import { makeLesson, shouldHave } from '../site/js/lesson.js';
 import { comment, greet, say } from '../site/js/talk.js';
 
 const game = (moves, chance, more = {}) => {
@@ -46,4 +47,15 @@ test('a game that is not analysed yet gets plain facts, not a crash', () => {
   const g = game('e2e4 e7e5', null, { drills: [] });
   assert.equal(greet(g, { grades: null, pos: g.pos }), '');
   assert.match(say(g, 0, { grades: null, pos: g.pos }), /centre/);
+});
+
+test('the better move comes with a reason from the board', () => {
+  const tell = (fen, uci, before, after) => shouldHave(makeLesson(fen, uci, before, after), before, after);
+  const mate = tell('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'a1b1', { cp: 9990, mate: 1, pv: ['a1a8'] }, { cp: 0, mate: null, pv: ['g7g6'] });
+  assert.deepEqual([mate.san, mate.why], ['Ra8#', 'It is checkmate.']);
+  const free = tell('4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'e1f1', { cp: 900, mate: null, pv: ['d1d5'] }, { cp: -550, mate: null, pv: ['d5e3', 'f1e2', 'e3d1'] });
+  assert.equal(free.san, 'Qxd5');
+  assert.match(free.why, /which nothing guards\..*You win a piece\./);
+  const check = tell('r3k3/8/8/8/8/8/3P1PPP/R5K1 w - - 0 1', 'a1b1', { cp: 0, mate: null, pv: ['g2g3', 'a8a1'] }, { cp: 9980, mate: 1, pv: ['a8a1'] });
+  assert.match(check.why, /this does not|rules out|win chance/);
 });

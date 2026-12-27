@@ -3,7 +3,7 @@ import { Board } from './board.js';
 import { browserEngine, winChance } from './engine.js';
 import { LEVELS, Maia, maiaRating, pickMove } from './maia.js';
 import { LOOKS, pieceSrc, setLook } from './look.js';
-import { betterLine, describe, makeLesson, material } from './lesson.js';
+import { betterLine, describe, makeLesson, material, shouldHave } from './lesson.js';
 import { mapToFen, placementToMap, problem, tidyFen } from './setup.js';
 import { explainGame, explainMove, quota } from './tutor.js';
 import { GRADES, gradeIcon, gradeMove, readOpening, unpack } from './grade.js';
@@ -814,6 +814,22 @@ const review = {
       .sort((a, b) => slips.has(b) - slips.has(a) || jump(b) - jump(a)).slice(0, 22).sort((a, b) => a - b);
   },
 
+  // Key slips too small for a drill get the same story. The engine looks at them when the game is open.
+  small: new Map(),
+  async look(g) {
+    const grades = gradesOf(g);
+    if (!grades || this.small.has(g.id)) return;
+    const found = {};
+    this.small.set(g.id, found);
+    for (const i of this.keyMoves(g)) {
+      if (!['mistake', 'miss', 'blunder'].includes(grades[i]) || g.drills.some(d => d.ply === i)) continue;
+      if (this.id !== g.id) { this.small.delete(g.id); return; }
+      const before = await evaluate(engine, g.pos[i].fen, { movetime: 400 }), after = await evaluate(engine, g.pos[i + 1].fen, { movetime: 400 });
+      found[i] = !!before.pv?.[0] && before.pv[0] !== g.moves[i] && loss(before, after) >= 3 && makeDrill(g.pos[i].fen, g.moves[i], before, after, { ply: i });
+      if (this.data?.id === g.id && this.ply === i + 1 && !walk.step) this.show();
+    }
+  },
+
   // Where the click-through stands: the key moves before and after the one on the board.
   tour() {
     const g = this.data, keys = g?.chance && this.grading !== g.id ? this.keyMoves(g) : [];
@@ -955,8 +971,9 @@ const review = {
     if (!g) return draw(coach({ title: 'No games yet.', text: ['Play one, or get your latest games from chess.com.'] }) + `<div class="pad">${this.form()}</div><div class="scroll"></div>`);
     const at = g.pos[this.ply];
     const early = this.ahead && g.drills.some(d => d.ply === this.ply);
-    const slip = g.drills.find(d => d.ply === (early ? this.ply : this.ply - 1));
+    const slip = g.drills.find(d => d.ply === (early ? this.ply : this.ply - 1)) ?? (early ? null : this.small.get(g.id)?.[this.ply - 1]);
     const grades = gradesOf(g);
+    if (this.grading !== g.id) this.look(g);
     const grade = grades?.[slip ? slip.ply : this.ply - 1];
     const lesson = slip && makeLesson(slip.fen, slip.played, slip.before, slip.after);
     if (slip) walk.open(slip.id, lessonLines(lesson, ['You played', 'Better'])); else walk.close();
@@ -974,7 +991,7 @@ const review = {
       return `<option value="${esc(x.id)}" ${x.id === g.id ? 'selected' : ''}>${esc(x.me === 'w' ? x.black : x.white)}, ${won}, ${esc(x.date)}</option>`;
     }).join('');
     const slips = new Set(g.drills.map(d => d.ply));
-    const time = slip && spent(g, slip.ply);
+    const time = slip ? spent(g, slip.ply) : null;
     const no = f => `${moveNo(f)}${f.split(' ')[1] === 'w' ? '.' : '…'}`;
     const head = text => `${grade ? gradeIcon(grade) : ''}<span>${text}${grade ? ` <em style="color:${GRADES[grade].color}">${GRADES[grade].name}</em>` : ''}</span>`;
     const note = store.notes[g.id]?.moves?.[slip ? slip.ply : this.ply - 1];
@@ -991,8 +1008,12 @@ const review = {
       ${this.stepper()}
       ${this.moments.length ? `<div class="moments">${this.moments.map(m => `<button data-act="moment" data-ply="${m.ply}" aria-pressed="${m === slip}">${grades ? gradeIcon(grades[m.ply]) : ''}<b>${no(m.fen)} ${esc(m.playedSan)}</b>${m.loss >= 10 ? `<span>−${m.loss}%</span>` : ''}</button>`).join('')}</div>` : g.chance ? '<p class="quiet none">No big mistakes in this game.</p>' : ''}
       ${this.asking ? this.form() : this.error ? `<p class="quiet none" role="status">${esc(this.error)}</p>` : ''}</div>
-      <div class="said">${said}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
+      <div class="said">${said}<div class="tutor">${this.grading === g.id ? '<p id="grading" class="quiet" role="status">Grading the moves</p>' : this.tutor(g)}</div></div><div class="scroll read">${slip ? this.should(shouldHave(lesson, slip.before, slip.after)) + walk.html(esc) + rule(lesson, slip) + '<h3 class="gap">Moves</h3>' : !this.ply && grades ? this.report(g, grades) : slip === false ? '<p class="quiet fine">On a longer look, nothing was clearly better than this move.</p>' : ''}${moveList(g.pos.slice(1).map(p => p.san), early ? this.ply + 1 : this.ply, slips, g.start, grades)}</div>
       <div class="foot"><button class="btn main" data-act="from" ${problem(walk.step?.fen ?? at.fen) ? 'disabled' : ''}>Play from here</button><button class="btn plain" data-act="fetch">${this.busy ? esc(this.busy) : 'Get new games'}</button></div>`);
+  },
+
+  should({ san, why }) {
+    return `<button class="should" data-act="should">${gradeIcon('best')}<b>Should’ve played ${esc(san)}</b><span>${esc(why)}</span></button>`;
   },
 
   form() {
@@ -1066,6 +1087,7 @@ const review = {
   act(name, el) {
     if (name === 'dismiss') { this.notice = null; this.enter(); }
     if (name === 'next' || name === 'prev') { const to = this.tour()[name]; if (to != null) this.browse(to + 1); }
+    if (name === 'should') { walk.line = 1; walk.go(0); }
     if (name === 'moment') { walk.close(); this.ply = Number(el.dataset.ply); this.ahead = true; this.show(); }
     if (name === 'from') play.begin(walk.step?.fen ?? this.data.pos[this.ply].fen, this.data.me, { mode: 'review', id: this.id, ply: this.ply });
     if (name === 'explain') this.explain(this.data);

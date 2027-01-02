@@ -5,14 +5,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-PRIVATE = {'/private/seed.json': 'seed.json', '/private/openrouter.key': 'openrouter.key'}
+PRIVATE = {'/private/seed.json': 'seed.json', '/private/openrouter.key': 'openrouter.key'} | {f'/private/unit-{n}.json': f'lessons/unit-{n}.json' for n in range(2, 13)}
 HOSTS = {'127.0.0.1:8471', 'localhost:8471'}
 
 
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split('?')[0].split('#')[0]
-        if clean == '/review':
+        if clean in ('/review', '/learn'):
             path = '/index.html'
         if clean in PRIVATE and self.headers.get('Host') in HOSTS:
             return os.path.join(ROOT, 'private', PRIVATE[clean])

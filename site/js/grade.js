@@ -2,19 +2,19 @@ import { Chess } from '../vendor/chess.js';
 import { VALUE, toMove } from './coach.js';
 import { winChance } from './engine.js';
 
-// Names, order and colours follow chess.com. `key` marks the moves worth a closer look.
+// `key` marks the moves worth a closer look. The codes are stored with every game, so they never change.
 export const GRADES = {
-  brilliant: { code: 'B', name: 'Brilliant', color: '#26c2a3', key: true },
-  great: { code: 'G', name: 'Great', color: '#749bbf', key: true },
-  best: { code: 'b', name: 'Best', color: '#81b64c' },
-  excellent: { code: 'e', name: 'Excellent', color: '#81b64c' },
-  good: { code: 'g', name: 'Good', color: '#95b776' },
-  book: { code: 'k', name: 'Book', color: '#d5a47d' },
-  forced: { code: 'f', name: 'Forced', color: '#97af8b' },
-  inaccuracy: { code: 'i', name: 'Inaccuracy', color: '#f7c631' },
-  mistake: { code: 'm', name: 'Mistake', color: '#ffa459', key: true },
-  miss: { code: 'x', name: 'Miss', color: '#ff7769', key: true },
-  blunder: { code: 'X', name: 'Blunder', color: '#fa412d', key: true },
+  brilliant: { code: 'B', name: 'Masterstroke', color: '#e6bd5a', key: true },
+  great: { code: 'G', name: 'Sharp find', color: '#b59be6', key: true },
+  best: { code: 'b', name: 'Top move', color: '#5fb4d9' },
+  excellent: { code: 'e', name: 'Strong', color: '#6c9fc0' },
+  good: { code: 'g', name: 'Solid', color: '#7d93a6' },
+  book: { code: 'k', name: 'Opening', color: '#8c8a86' },
+  forced: { code: 'f', name: 'Only move', color: '#8a8a90' },
+  inaccuracy: { code: 'i', name: 'Loose', color: '#b3ac5c' },
+  mistake: { code: 'm', name: 'Mistake', color: '#e0814a', key: true },
+  miss: { code: 'x', name: 'Missed chance', color: '#d183ad', key: true },
+  blunder: { code: 'X', name: 'Blunder', color: '#d4405c', key: true },
 };
 const BY_CODE = Object.fromEntries(Object.entries(GRADES).map(([k, g]) => [g.code, k]));
 export const pack = list => list.map(k => GRADES[k].code).join('');
@@ -50,7 +50,7 @@ function isSacrifice(move) {
   return !chess.attackers(move.to, move.color).length || takers.some(m => VALUE[m.piece] + 1 < paid && m.piece !== 'k');
 }
 
-// Bands are win chance lost, in points: 2, 5, 10 and 20, as chess.com publishes them.
+// Bands are win chance lost, in points: 2, 5, 10 and 20.
 // `before` and `after` are seen by the side to move. `second` is the next best move's score for the mover,
 // `gift` the points the opponent's last move gave away, `slip` a big mistake by the drill rules, `thrown` the material it drops: a lost queen is a blunder in any position.
 export function gradeMove({ fen, uci, before, after, second = null, last = null, gift = 0, slip = false, thrown = 0 }) {
@@ -76,15 +76,21 @@ export function gradeMove({ fen, uci, before, after, second = null, last = null,
   return lost >= 20 || thrown >= 5 ? 'blunder' : 'mistake';
 }
 
-const star = 'M12 5.2l2.1 4.4 4.8.6-3.5 3.3.9 4.8L12 15.9l-4.3 2.4.9-4.8-3.5-3.3 4.8-.6z';
+// Up is good, down is bad, twice is more of it.
+const line = d => `<path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" d="${d}"/>`;
+const solid = d => `<path fill="currentColor" d="${d}"/>`;
 const DRAWN = {
-  best: `<path fill="#fff" d="${star}"/>`,
-  excellent: '<path fill="#fff" d="M6 11h2.4v7H6zM9.6 11l2.7-5.6c1.5 0 2.1 1.1 1.8 2.4L13.7 10h3.5c1 0 1.6.9 1.4 1.8l-1.1 4.8c-.2.9-.9 1.4-1.8 1.4H9.6z"/>',
-  good: '<path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7 12.6l3.4 3.4L17 8.8"/>',
-  book: '<path fill="#fff" d="M5.2 7.4c2.3-.7 4.4-.5 6.2.7v9.2c-1.8-1-3.9-1.2-6.2-.6zM18.8 7.4c-2.3-.7-4.4-.5-6.2.7v9.2c1.8-1 3.9-1.2 6.2-.6z"/>',
-  forced: '<path fill="#fff" d="M6 10.2h6V6.8l6.2 5.2L12 17.2v-3.4H6z"/>',
-  miss: '<path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M8 8l8 8M16 8l-8 8"/>',
+  brilliant: solid('M12 3.6l1.9 6.5 6.5 1.9-6.5 1.9L12 20.4l-1.9-6.5L3.6 12l6.5-1.9z'),
+  great: solid('M12 4.6l5.6 6.8H6.4zM12 12.2l5.6 6.8H6.4z'),
+  best: solid('M12 6.4l6.4 9.6H5.6z'),
+  excellent: line('M12 7.5v9M7.5 12h9'),
+  good: line('M7.5 12h9'),
+  book: line('M7.5 9.3h9M7.5 14.7h9'),
+  forced: solid('M9 9h6v6H9z'),
+  inaccuracy: line('M8 8l8 8'),
+  mistake: solid('M12 17.6L5.6 8h12.8z'),
+  miss: '<rect x="7.8" y="7.8" width="8.4" height="8.4" fill="none" stroke="currentColor" stroke-width="2.4"/>',
+  blunder: solid('M12 11.8L6.4 5h11.2zM12 19.4l-5.6-6.8h11.2z'),
 };
-const TYPED = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', blunder: '??' };
 
-export const gradeIcon = k => `<svg class="grade" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${GRADES[k].color}"/>${DRAWN[k] ?? `<text x="12" y="17.2" text-anchor="middle" fill="#fff" font-size="14.5" font-weight="800">${TYPED[k]}</text>`}</svg>`;
+export const gradeIcon = k => `<svg class="grade" viewBox="0 0 24 24" aria-hidden="true" color="${k === 'blunder' ? '#fff' : '#111113'}"><rect x="1" y="1" width="22" height="22" rx="5" fill="${GRADES[k].color}"/>${DRAWN[k]}</svg>`;

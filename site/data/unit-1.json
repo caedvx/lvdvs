@@ -1,0 +1,323 @@
+{
+ "id": "u1",
+ "name": "Free and hanging pieces",
+ "about": "Stop losing pieces, and take what is free.",
+ "coming": ["What did their move attack?", "Counting attackers and guards", "Checks and captures first", "Mates you must know", "Forks", "Pins and skewers", "Discovered attacks", "Structure and plans", "Pawn breaks and chains", "Trades", "Space, time and king safety", "Weigh a position", "Stop their plan", "Structure library", "Endings that explain the rest", "Openings as ideas"],
+ "lessons": [
+  {
+   "id": "free",
+   "name": "Take what is free",
+   "about": "See at a glance what you can take for nothing.",
+   "habit": "capture",
+   "show": [
+    {
+     "fen": "4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1",
+     "text": "Your rook attacks this knight, and no black piece guards it. Chess players call it hanging: you can take it for nothing.",
+     "arrows": [
+      [
+       "d1d5",
+       "good"
+      ]
+     ],
+     "free": [
+      "d5"
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/3n4/8/8/8/3RK3 w - - 0 1",
+     "text": "Now a pawn guards it. If your rook takes, the pawn takes back. You give a rook and get a knight, a bad trade.",
+     "arrows": [
+      [
+       "d1d5",
+       "danger"
+      ],
+      [
+       "e6d5",
+       "danger"
+      ]
+     ],
+     "guarded": [
+      "d5"
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/3n3b/8/8/8/3RK2R w K - 0 1",
+     "text": "So ask two questions before every move. What can I take? Who takes back? Here the knight has a guard. The bishop has none.",
+     "arrows": [
+      [
+       "h1h5",
+       "good"
+      ]
+     ],
+     "marks": {
+      "d5": "danger"
+     },
+     "free": [
+      "h5"
+     ],
+     "guarded": [
+      "d5"
+     ]
+    }
+   ],
+   "ask": "Something is free. Take it.",
+   "rule": "Before every move: what can I take, and who takes back?",
+   "tries": [
+    { "id": "4n8qj", "fen": "2b1kq2/1p1p3p/4p1p1/8/3n4/2R3P1/2R1B1KP/8 w - - 4 40", "last": "c6d4", "before": { "cp": 558, "mate": null, "pv": [ "c3c8", "e8e7", "c8f8", "d4c2", "f8h8", "h7h5", "h8b8" ] }
+    },
+    { "id": "5FBfu", "fen": "3b4/8/8/p4PB1/Pkp3P1/7P/2K5/8 b - - 0 59", "last": "h6g5", "before": { "cp": 1122, "mate": null, "pv": [ "d8g5", "h3h4", "g5h4", "c2d2", "b4b3", "d2e3", "c4c3" ] }
+    },
+    { "id": "1GRVJ", "fen": "r4rk1/2p1bppp/ppN5/3q1b2/3P4/4P3/PP3PPP/R1B1K2R w KQ - 0 14", "last": "d6d5", "before": { "cp": 623, "mate": null, "pv": [ "c6e7", "g8h8", "e7d5", "c7c5", "d4c5", "a8c8", "c5b6" ] }
+    },
+    { "id": "2Dlp0", "fen": "r2r4/3bkp1p/p2Rp3/4p3/Np6/5PP1/PPP4P/1K1R4 b - - 1 19", "last": "c3a4", "before": { "cp": 498, "mate": null, "pv": [ "d7a4", "d6d8", "a8d8", "d1d8", "e7d8", "h2h4", "a4c6" ] }
+    }
+   ],
+   "spare": [
+    { "id": "0Bv81", "fen": "8/7p/5pk1/1pp3p1/6P1/7Q/1P3P1P/r2rN1K1 b - - 0 35", "last": "g2g4", "before": { "cp": 770, "mate": null, "pv": [ "d1e1", "g1g2", "e1g1", "g2f3", "a1e1", "h3h5", "g6g7" ] }
+    },
+    { "id": "20c3r", "fen": "6k1/8/3p2p1/3b1pPp/8/4qB2/7P/6BK w - - 0 44", "last": "e5e3", "before": { "cp": 609, "mate": null, "pv": [ "f3d5", "g8f8", "g1e3", "f8g7", "e3g1", "g7f8", "g1d4" ] }
+    },
+    { "id": "4GMqo", "fen": "2q2rk1/5pp1/3R1n1p/2N5/8/5P2/Q1P3PP/5RK1 b - - 0 21", "last": "a7a2", "before": { "cp": 596, "mate": null, "pv": [ "c8c5", "g1h1", "c5d6", "a2a5", "d6d8", "a5e1" ] }
+    }
+   ],
+   "play": {
+    "fen": "1k1r4/p1p2ppp/1pn2q2/4p3/2NbP2P/3r2PB/P3QP2/2R2RK1 w - - 2 21",
+    "goal": "Something is free right now. Take it, then win the game."
+   }
+  },
+  {
+   "id": "trap",
+   "name": "Free, or a trap?",
+   "about": "Tell a real gift from a guarded piece.",
+   "habit": "capture",
+   "show": [
+    {
+     "fen": "4k3/3b4/8/7n/8/8/8/3QK3 w - - 0 1",
+     "text": "Your queen can take two pieces. The king guards the bishop, so taking it loses your queen. Nobody guards the knight.",
+     "arrows": [
+      [
+       "d1d7",
+       "danger"
+      ],
+      [
+       "d1h5",
+       "good"
+      ]
+     ],
+     "free": [
+      "h5"
+     ],
+     "guarded": [
+      "d7"
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/3n4/4P3/8/8/4K3 w - - 0 1",
+     "text": "A guard is not always enough. When a pawn takes a knight, you lose one point at most and win three. Cheap pieces may take expensive ones.",
+     "arrows": [
+      [
+       "e4d5",
+       "good"
+      ]
+     ],
+     "guarded": [
+      "d5"
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/3n4/8/8/8/3QK3 w - - 0 1",
+     "text": "The same knight, but now your queen would do it. Nine points for three. Count what you give before you take.",
+     "arrows": [
+      [
+       "d1d5",
+       "danger"
+      ]
+     ],
+     "guarded": [
+      "d5"
+     ]
+    }
+   ],
+   "ask": "You have several captures. Only one is a real gift.",
+   "rule": "Guarded? Then take only with something worth less.",
+   "tries": [
+    { "id": "1aYow", "fen": "8/rb3pkp/1N1np1p1/1B1p4/2p5/4P3/2K3PP/R7 w - - 0 37", "last": "a8a7", "before": { "cp": 394, "mate": null, "pv": [ "a1a7", "d6b5", "a7b7", "b5d6", "b7c7", "g6g5", "b6c8" ] }
+    },
+    { "id": "2ybBI", "fen": "3r4/p5kp/1p2bpp1/2pBn3/4N3/5P2/PPPR2PP/6K1 w - - 5 30", "last": "f5e6", "before": { "cp": 545, "mate": null, "pv": [ "d5e6", "d8e8", "e6d7", "e5d7", "d2d7", "g7f8", "d7h7" ] }
+    },
+    { "id": "6IYov", "fen": "r1b2rk1/2qp1ppp/p2b1n2/1p2p3/3BP3/1P1P1B1P/P1P2PP1/RN1Q1RK1 b - - 0 13", "last": "b2d4", "before": { "cp": 444, "mate": null, "pv": [ "e5d4", "e4e5", "d6e5", "f3a8", "d7d5", "f2f4", "e5f4" ] }
+    },
+    { "id": "1qOrk", "fen": "5r1k/p1r3p1/7q/2Q2n2/5P2/6P1/P1P4P/4R1K1 w - - 0 28", "last": "c8c7", "before": { "cp": 491, "mate": null, "pv": [ "c5f8", "h8h7", "f8f5", "h6g6", "f5g6", "h7g6", "e1e6" ] }
+    }
+   ],
+   "spare": [
+    { "id": "3DakY", "fen": "rn5r/ppp1nk2/7p/4b1p1/5pb1/2N2N2/PPP3PP/R1BR2K1 w - - 0 13", "last": "e8f7", "before": { "cp": 409, "mate": null, "pv": [ "f3e5", "f7g7", "e5g4", "b8c6", "b2b4", "h6h5", "g4f2" ] }
+    },
+    { "id": "0Zegs", "fen": "5rk1/1pp2p2/p6Q/4N3/2P5/1Pq4P/P4PP1/4R1K1 b - - 2 26", "last": "a1e1", "before": { "cp": 516, "mate": null, "pv": [ "c3e1", "g1h2", "e1e5", "f2f4", "e5g7", "h6g7", "g8g7" ] }
+    },
+    { "id": "08vD8", "fen": "8/8/3b2k1/3P1p2/3N4/1p1n2PP/5P2/2B3K1 b - - 7 38", "last": "e6d4", "before": { "cp": 430, "mate": null, "pv": [ "d3c1", "d4b3", "c1b3", "f2f4", "b3d2", "g3g4", "d6c5" ] }
+    }
+   ],
+   "play": {
+    "fen": "r1b1kb1r/p4ppp/1pn1p3/B1p3q1/2Bp4/1P3Q2/P1PP1PPP/R3K2R w KQkq - 0 11",
+    "goal": "Find the real gift, then win the game."
+   }
+  },
+  {
+   "id": "save",
+   "name": "Save your own",
+   "about": "Notice when they attack you, and answer it.",
+   "habit": "ignored",
+   "show": [
+    {
+     "fen": "4k3/8/8/3p4/4N3/8/8/4K3 w - - 0 1",
+     "text": "Now it is your knight that is attacked. After every move of theirs, look for this first. You have three ways out.",
+     "arrows": [
+      [
+       "d5e4",
+       "danger"
+      ]
+     ],
+     "marks": {
+      "e4": "danger"
+     },
+     "hanging": [
+      "e4"
+     ]
+    },
+    {
+     "fen": "4k3/8/8/3p4/4N3/8/8/4K3 w - - 0 1",
+     "text": "One: move it to a safe square. Against a pawn this is usually the way, because a guard would still trade a knight for a pawn.",
+     "arrows": [
+      [
+       "e4c3",
+       "good"
+      ]
+     ],
+     "hanging": [
+      "e4"
+     ]
+    },
+    {
+     "fen": "4r1k1/8/8/8/4N3/8/3P4/6K1 w - - 0 1",
+     "marks": {"e4": "danger"},
+     "text": "Two: guard it. A rook attacks your knight. With a pawn behind it, they would give a rook for a knight.",
+     "arrows": [
+      [
+       "e8e4",
+       "danger"
+      ],
+      [
+       "d2d3",
+       "good"
+      ]
+     ],
+     "hanging": [
+      "e4"
+     ]
+    },
+    {
+     "fen": "4k3/8/8/3b4/4N3/2N5/8/4K3 w - - 0 1",
+     "marks": {"e4": "danger"},
+     "text": "Three: take the attacker. Look for this one before you run.",
+     "arrows": [
+      [
+       "c3d5",
+       "good"
+      ]
+     ],
+     "free": [
+      "d5"
+     ]
+    }
+   ],
+   "ask": "One of your pieces is in danger. Save it.",
+   "rule": "After every move of theirs: what does it attack now?",
+   "tries": [
+    { "id": "6SihG", "fen": "5k2/7p/4p3/8/p5N1/2n4P/3K1PP1/8 b - - 1 35", "last": null, "tempt": "a4a3", "before": { "cp": 19, "mate": null, "pv": [ "c3d5", "h3h4", "f8e7", "d2c2", "d5f6", "g4e5", "e7d6" ] }
+    },
+    { "id": "3Wzfo", "fen": "8/2p4p/2Nk2p1/P1p1p3/1bP5/1P4PP/8/6K1 w - - 1 37", "last": null, "tempt": "a5a6", "before": { "cp": 323, "mate": null, "pv": [ "c6b4", "c5b4", "g1f2", "h7h6", "f2f3", "h6h5", "h3h4" ] }
+    },
+    {"id":"1Nar1","fen":"3r2k1/p4ppp/B7/4P3/3r4/3b4/PP4PP/3RR1K1 w - - 2 26","last":null,"tempt":"e1e3","before":{"cp":51,"mate":null,"pv":["a6b7","g8f8","b7f3","f8e7","b2b3","d3f5","d1c1"]}},
+    { "id": "5iNLZ", "fen": "1r3rk1/2R3N1/4bp1p/p3p3/P3P3/6P1/2P5/R5K1 b - - 0 30", "last": null, "tempt": "f8f7", "before": { "cp": 24, "mate": null, "pv": [ "e6g4", "g7f5", "g4f5", "e4f5", "f8c8", "c7a7", "c8c2" ] }
+    }
+   ],
+   "spare": [
+    {"id":"0wHqq","fen":"r3k2r/pppbqpQp/1b6/1B1p4/3Pn3/8/PP3PPP/RNB2RK1 b kq - 0 12","last":null,"tempt":"d7b5","before":{"cp":338,"mate":null,"pv":["e8c8","b5e2","d8e8","c1e3","h8g8","g7h6","g8g6"]}},
+    { "id": "6LBSI", "fen": "5q1k/5rpp/p5p1/1p3b2/4B3/2Q4P/PPP3P1/R6K w - - 1 29", "last": null, "tempt": "a1f1", "before": { "cp": -6, "mate": null, "pv": [ "e4d5", "f7d7", "c3f3", "h7h6", "c2c4", "b5c4", "d5c4" ] }
+    },
+    { "id": "0Tbws", "fen": "3r4/p2PQrk1/2R2ppp/8/5P2/1P6/P1P3qP/1K5R w - - 2 32", "last": null, "tempt": "e7d8", "before": { "cp": 0, "mate": null, "pv": [ "h1e1", "f7e7", "e1e7", "g7f8", "c6e6", "f6f5", "e6e1" ] }
+    }
+   ],
+   "play": {
+    "fen": "2kr1b1r/ppp3pp/6b1/3n1pN1/3nP3/6q1/PPPBBPPP/R1Q2RK1 w - - 0 14",
+    "goal": "One of your pieces is in danger. Save it, then hold on to your pieces."
+   }
+  },
+  {
+   "id": "land",
+   "name": "Before you let go",
+   "about": "Check the square before you put a piece on it.",
+   "habit": "landed",
+   "show": [
+    {
+     "fen": "4k3/8/4p3/8/8/2N5/8/4K3 w - - 0 1",
+     "text": "Your knight wants to go to d5, in the middle. Before you let go, ask who can take it there.",
+     "arrows": [
+      [
+       "c3d5",
+       "look"
+      ]
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/3N4/8/8/8/4K3 b - - 1 1",
+     "text": "The pawn can. The knight is gone for nothing.",
+     "arrows": [
+      [
+       "e6d5",
+       "danger"
+      ]
+     ],
+     "hanging": [
+      "d5"
+     ]
+    },
+    {
+     "fen": "4k3/8/4p3/8/4N3/8/8/4K3 b - - 1 1",
+     "text": "From e4 it is just as strong, and nothing attacks it.",
+     "marks": {
+      "e4": "good"
+     },
+     "safe": [
+      "e4"
+     ]
+    }
+   ],
+   "ask": "Somebody played {tempt} here and lost the piece. Find a better move.",
+   "rule": "Before you let go: who can take it there?",
+   "tries": [
+    { "id": "6AmEI", "fen": "r4k2/p2r3p/3Npp2/2Pb4/8/P7/5PPP/1R1R2K1 w - - 2 33", "last": null, "tempt": "d6e4", "before": { "cp": 140, "mate": null, "pv": [ "f2f3", "f8e7", "g1f2", "d7c7", "d1c1", "h7h5", "a3a4" ] }
+    },
+    { "id": "2fNll", "fen": "3r1rk1/1pp2ppp/p1p5/4P3/2b2P2/2N5/PPnB1RPP/3R2K1 b - - 3 18", "last": null, "tempt": "c2e3", "before": { "cp": 126, "mate": null, "pv": [ "f8e8", "g2g4", "c4b5", "d1c1", "c2b4", "c3b5", "b4d3" ] }
+    },
+    { "id": "6rdZx", "fen": "2rq1rk1/pp2ppbp/3p1np1/8/2b1P3/2N1BP2/PP1N2PP/2RQR1K1 b - - 3 17", "last": null, "tempt": "c4b5", "before": { "cp": 126, "mate": null, "pv": [ "c4a6", "b2b4", "f6d7", "d1b3", "b7b6", "h2h3", "f8e8" ] }
+    },
+    { "id": "5ulcV", "fen": "r4rk1/pp2qpp1/3Rb2p/8/8/3B4/PPP1QPPP/3R2K1 w - - 1 19", "last": null, "tempt": "d6d7", "before": { "cp": 384, "mate": null, "pv": [ "d3f5", "a8e8", "f5e6", "b7b6", "h2h3", "f7e6", "d1d3" ] }
+    }
+   ],
+   "spare": [
+    { "id": "5KNdt", "fen": "5k2/5p2/K2p2p1/3P4/5P1b/P1n2Bp1/8/2B5 b - - 0 59", "last": null, "tempt": "c3e2", "before": { "cp": 56, "mate": null, "pv": [ "f7f5", "a6b7", "f8e7", "b7c6", "h4f6", "c1e3", "c3b1" ] }
+    },
+    { "id": "6uc6J", "fen": "2kb3R/8/2K5/8/p7/8/8/8 w - - 0 63", "last": null, "tempt": "h8h4", "before": { "cp": 40, "mate": null, "pv": [ "h8h7", "a4a3", "h7a7", "c8b8", "a7a3", "d8f6", "a3b3" ] }
+    },
+    { "id": "4oZYM", "fen": "8/6P1/8/3bB1K1/8/7p/6k1/8 w - - 1 74", "last": null, "tempt": "e5h2", "before": { "cp": 0, "mate": null, "pv": [ "g5h4", "h3h2", "e5h2", "g2h2", "h4g5", "h2h3", "g5h5" ] }
+    }
+   ],
+   "play": {
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "goal": "A whole game. Try to reach move 15 without losing a piece for nothing."
+   }
+  }
+ ]
+}

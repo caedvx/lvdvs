@@ -9,11 +9,11 @@
 <body>
   <h1>LVDVS Review</h1>
   <section id="access" class="warn" hidden>
-    <p>The extension can't see chess.com yet, so Game Review opens there as usual.</p>
+    <p>The extension can't see chess.com yet, so the button cannot show there.</p>
     <button id="grant">Allow chess.com access</button>
   </section>
   <label class="switch"><span>Also take over chess.com's button</span><input type="checkbox" id="takeOver"></label>
-  <p class="note">The LVDVS Game Review button is always there. Turn this on to make chess.com's own button open LVDVS too; hold Ctrl while clicking for theirs.</p>
+  <p class="note">The Review in LVDVS button is always there. Turn this on to make chess.com's own button open LVDVS too; hold Ctrl while clicking for theirs.</p>
   <section>
     <label for="player">Your chess.com name</label>
     <input id="player" autocomplete="off" spellcheck="false" placeholder="Turns the board to your side">
@@ -23,5 +23,6 @@
     <input id="app" autocomplete="off" spellcheck="false">
     <p id="appError" class="error" hidden>Use an https address, or http://127.0.0.1 on this computer.</p>
   </section>
+  <p class="note">Not affiliated with Chess.com.</p>
 </body>
 </html>

@@ -18,6 +18,10 @@ import { NAME, THEMES, VALUE, explainMistake, hintFor, loose, side, toMove } fro
 import { analyseGame, evaluate, gradeGame, isBigMistake, loss, makeDrill, paceText, positions, readGame, spent, thrown } from './study.js';
 import { readLink } from './intake.js';
 import { GAPS, arrange, load, nextDrill, save, schedule } from './store.js';
+import { anchorFrom, convert, track } from './rating.js';
+import { LevelPanel, span } from './level.js';
+import { Session, following, nextLesson, pickYours } from './learn.js';
+import { find, isLine, notThis } from './structure.js';
 import * as sync from './sync.js';
 import { SyncPanel } from './sync-panel.js';
 
@@ -49,6 +53,28 @@ const allDrills = () => {
   const seen = new Set();
   return [...allGames().flatMap(g => g.drills), ...store.drills].filter(d => !seen.has(d.id) && seen.add(d.id));
 };
+
+// The player's level. chess.com's own number counts only for the name it was read from.
+const anchored = () => !!store.anchor && store.anchor.name === store.player.toLowerCase();
+const level = () => track(allGames(), anchored() ? store.anchor : null);
+async function readAnchor() {
+  const name = store.player.toLowerCase();
+  if (!/^[\w-]{2,30}$/.test(name)) return false;
+  const r = await fetch(`https://api.chess.com/pub/player/${name}/stats`).catch(() => null);
+  const found = r?.ok ? anchorFrom(await r.json().catch(() => null)) : null;
+  if (!found || name !== store.player.toLowerCase()) return false;
+  store.anchor = { ...found, name, read: Date.now() };
+  save(store);
+  if (mode === 'play' && !play.game && !play.custom) play.drawSetup();
+  return true;
+}
+// The opponent is as strong as the player, until the player picks another one.
+function follow() {
+  const t = store.auto && level();
+  if (!t?.settled) return false;
+  store.elo = Math.max(LEVELS[0], Math.min(LEVELS.at(-1), Math.round(t.r / 100) * 100));
+  return true;
+}
 
 // The player's habits, worst first, and the one the coach is working on.
 let habitList = { of: null, rows: [] };
@@ -235,25 +261,39 @@ const play = {
     if (this.custom) this.edit(); else this.drawSetup();
   },
 
+  level() {
+    const t = level();
+    if (!t) return '';
+    const c = convert('rapid', t.r, t.rd);
+    return `<div class="field"><div class="big"><b>Your level, chess.com rapid</b><strong class="mine">${c.value}</strong></div>
+      <p class="quiet">${t.settled ? `Likely ${span(c)}.` : 'Still finding your level.'} <button class="link" data-act="level">Lichess and other ratings</button></p></div>`;
+  },
+
   drawSetup() {
+    const match = follow(), rated = store.rated;
     maia.kept().then(kept => { this.kept = kept; const line = $('#first'); if (line) line.hidden = kept; });
     const colors = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
-    const coached = member() && store.coached;
+    const coached = member() && store.coached && !rated;
     const left = this.games == null ? '' : this.games ? ` About ${this.games} coached game${this.games === 1 ? '' : 's'} left this month.` : ' This month\'s games are used up, so for now only the built-in coach talks. New ones come on the 1st.';
+    const kind = rated ? 'rated' : coached ? 'coached' : 'practice';
+    const kinds = [['practice', 'Practice'], ...(member() ? [['coached', 'Coached']] : []), ['rated', 'Rated']];
     const set = [store.stop ? 'stops big mistakes' : 'no warnings', { off: 'no feedback', grades: 'grades moves', ai: 'grades moves with AI' }[store.live]];
     draw(`<div class="setup"><h2 class="caps">New game</h2>
+      ${this.level()}
       <div class="field"><b>Your side</b><div class="seg">${colors.map(([c, l]) => `<button data-act="color" data-color="${c}" aria-pressed="${store.color === c}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="big"><b id="rl">Opponent, chess.com rating</b><strong class="num" id="rating">${store.elo}</strong></div>
         <input type="range" id="range" aria-labelledby="rl" min="${LEVELS[0]}" max="${LEVELS.at(-1)}" step="100" value="${store.elo}">
-        <p class="quiet">Plays like people with this rating, mistakes included.<span id="first" ${this.kept === false ? '' : 'hidden'}> The first game downloads your opponent, about 50 MB.</span></p></div>
-      ${member() ? `<div class="field"><b>Coach</b><div class="seg">${[['', 'Quiet'], ['1', 'Teaches as you play']].map(([k, l]) => `<button data-act="coached" data-coached="${k}" aria-pressed="${store.coached === !!k}">${l}</button>`).join('')}</div>${store.coached ? `<p class="quiet">Talks you through every move, stops big mistakes and answers your questions.${left}</p>` : ''}</div>` : ''}
-      ${this.habits()}
-      <details class="more"><summary><b>Options</b><span class="quiet">${coached ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
-        ${coached ? '' : `<label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
+        <p class="quiet">Plays like people with this rating.${match ? ' Starts near your level.' : !store.auto && level()?.settled ? ' <button class="link" data-act="auto">Follow my level</button>' : ''}<span id="first" ${this.kept === false ? '' : 'hidden'}><br>The first game downloads about 50 MB.</span></p></div>
+      <div class="field"><b>Game</b><div class="seg">${kinds.map(([k, l]) => `<button data-act="kind" data-kind="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div>
+        <p class="quiet">${{ rated: 'Changes your level. No help and no take backs.', coached: `The coach talks you through every move, stops big mistakes and answers your questions.${left}`, practice: 'With hints and warnings. Does not change your level.' }[kind]}</p></div>
+      <details class="more"><summary><b>Options</b><span class="quiet">${coached || rated ? 'Board' : `Coach ${set.join(', ')}`}</span></summary>
+        ${coached || rated ? '' : `<label class="switch"><b>Stop me before big mistakes</b><input type="checkbox" id="stop" ${store.stop ? 'checked' : ''}><span class="quiet">Your move is held and the coach asks a question.</span></label>
         <div class="field"><b>Live feedback</b><div class="seg">${[['off', 'Off'], ['grades', 'Grades'], ['ai', 'Grades and AI']].map(([k, l]) => `<button data-act="live" data-live="${k}" aria-pressed="${store.live === k}">${l}</button>`).join('')}</div>
         ${store.live === 'ai' ? `<p class="quiet">${apiKey() ? 'AI comments on your slips and best finds.' : 'AI comments need your own key. Until you <button class="link" data-act="ai">add one</button> you get grades.'}</p>` : ''}</div>`}
         <div class="field"><b>Board</b><div class="seg">${Object.entries(LOOKS).map(([k, l]) => `<button data-act="look" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}">${l}</button>`).join('')}</div></div>
-      </details></div><div class="foot"><button class="btn plain" data-act="${this.parked ? 'resume' : 'edit'}">${this.parked ? 'Unfinished game' : 'Set up a position'}</button><button class="btn main" data-act="start">Start game</button></div>`);
+      </details>
+      ${this.habits()}
+      </div><div class="foot"><button class="btn plain" data-act="${this.parked ? 'resume' : 'edit'}">${this.parked ? 'Unfinished game' : 'Set up a position'}</button><button class="btn main" data-act="start">Start game</button></div>`);
   },
 
   habits() {
@@ -307,7 +347,7 @@ const play = {
   // Starts from any position. `from` remembers where to go back to.
   begin(fen, me, from = null) {
     if (this.game && this.game.state !== 'over' && this.game.ucis.length && !this.game.from) this.parked = this.game;
-    this.game = { me, chess: new Chess(fen), ucis: [], sans: [], fens: [fen], view: 0, evals: [], jobs: [], grades: [], notes: {}, held: [], slips: new Set(), coached: member() && store.coached, chat: [], rating: store.elo, state: 'user', step: 0, custom: fen !== FIRST, from };
+    this.game = { me, chess: new Chess(fen), ucis: [], sans: [], fens: [fen], view: 0, evals: [], jobs: [], grades: [], notes: {}, held: [], slips: new Set(), rated: store.rated && fen === FIRST && !from, coached: member() && store.coached && !(store.rated && fen === FIRST && !from), chat: [], rating: store.elo, state: 'user', step: 0, custom: fen !== FIRST, from };
     walk.close();
     maia.load();
     if (mode !== 'play') { mode = 'play'; markTabs(); }
@@ -349,7 +389,7 @@ const play = {
       g.before = this.evalAt(g, at, 500);
       g.before.then(e => {
         g.evals[at] = e;
-        if (run === this.run && mode === 'play') bar(whiteOf(g.fens[at], e));
+        if (run === this.run && mode === 'play' && !g.rated) bar(whiteOf(g.fens[at], e));
       });
       if (g.coached) this.teach(run);
     } else this.foe(run);
@@ -377,7 +417,7 @@ const play = {
     g.fens.push(m.after);
     const i = g.ucis.length - 1;
     if (g.coached) g.chat.push({ i });
-    if (store.live !== 'off' || g.coached) (g.graded ??= [])[i] = Promise.resolve().then(() => this.grade(g, i));
+    if (g.coached || (store.live !== 'off' && !g.rated)) (g.graded ??= [])[i] = Promise.resolve().then(() => this.grade(g, i));
     this.turn();
   },
 
@@ -449,7 +489,7 @@ const play = {
     const fen = g.chess.fen(), at = g.ucis.length;
     const next = new Chess(fen);
     next.move(toMove(uci));
-    if (!store.stop && !g.coached) return this.commit(uci);
+    if (g.rated || (!store.stop && !g.coached)) return this.commit(uci);
     g.state = 'checking';
     board.set(next.fen(), { last: uci });
     const before = await g.before;
@@ -495,13 +535,13 @@ const play = {
     const stepping = taught && (panelOnly ? !!walk.step : showStep());
     if (!panelOnly && !stepping && (g.state !== 'checking' || !live)) board.set(fen, { last, active: live && ['user', 'held'].includes(g.state), marks, arrows, grade: g.state === 'held' ? null : g.grades[g.view - 1] ?? null });
     const e = g.evals[g.view];
-    if (e) bar(whiteOf(fen, e));
     const over = g.state === 'over';
+    if (g.rated && !over) bar(null); else if (e) bar(whiteOf(fen, e));
     if (chatting) return this.showChat(g, live);
     draw(`${over ? '' : this.fetching()}${coach(this.message(live))}${live ? this.feedback(g) : ''}
       ${taught ? `<div class="scroll">${walk.html(esc)}${g.state === 'held' ? rule(g.lesson, g.held.find(d => d.ply === g.ucis.length)) : ''}</div>` : `${taken(fen, g.me, g.fens[0])}
       <div class="scroll">${moveList(g.sans, g.view, g.slips, g.fens[0], (over && gradesOf(allGames().find(x => x.id === g.reviewId))) || g.grades)}</div>`}
-      <div class="foot"><button class="btn plain" data-act="back" ${!this.canUndo() || over ? 'disabled' : ''}>Take back</button>
+      <div class="foot">${g.rated ? '' : `<button class="btn plain" data-act="back" ${!this.canUndo() || over ? 'disabled' : ''}>Take back</button>`}
         <button class="btn plain" data-act="flip">Flip board</button>
         ${over ? '' : '<button class="btn plain" data-act="resign">Resign</button>'}</div>`);
   },
@@ -515,12 +555,12 @@ const play = {
 
   message(live) {
     const g = this.game;
-    const foe = `Opponent, ${g.rating}`;
+    const foe = `${g.rated ? 'Rated game, opponent' : 'Opponent,'} ${g.rating}`;
     if (!live) return { tag: `Looking back at move ${moveNo(g.fens[Math.max(0, g.view - 1)])}`, title: g.view ? g.sans[g.view - 1] : 'Start position', text: [g.view ? describe(g.fens[g.view - 1], g.ucis[g.view - 1], g.me).text : ''], buttons: [['latest', 'Back to the game', 'main']] };
     if (g.state === 'broken') return { tag: 'Opponent stopped', tone: 'danger', title: 'The opponent did not answer.', text: [`${g.error} Reload the page if trying again does not help.`], buttons: [['again', 'Try again', 'main']] };
     if (g.state === 'over') return { title: `${g.reason}. ${g.won ? 'You won.' : g.won === false ? (g.reason === 'You resigned' ? '' : 'You lost.') : 'Draw.'}`,
-      text: [g.analysed ?? (g.progress != null ? `Reviewing your moves, ${g.progress}%` : ''), g.habitLine, g.nextRating ? `Next opponent: ${g.nextRating}.` : ''],
-      buttons: [...(g.reviewId ? [['review', 'Review game', 'main']] : []), ...(g.custom ? [['retry', 'Same position again', g.reviewId ? '' : 'main']] : []), ...(g.from ? [['source', `Back to ${g.from.mode === 'drills' ? 'Drills' : 'Review'}`, 'plain']] : []), ['new', 'New game', g.reviewId || g.custom ? 'plain' : 'main']] };
+      text: [g.analysed ?? (g.progress != null ? `Reviewing your moves, ${g.progress}%` : ''), g.habitLine, g.levelLine, g.nextRating ? `Next opponent: ${g.nextRating}.` : ''],
+      buttons: [...(g.reviewId ? [['review', 'Review game', 'main']] : []), ...(g.custom ? [['retry', 'Same position again', g.reviewId ? '' : 'main']] : []), ...(g.from ? [['source', `Back to ${{ drills: 'Drills', learn: 'Learn' }[g.from.mode] ?? 'Review'}`, 'plain']] : []), ['new', 'New game', g.reviewId || g.custom ? 'plain' : 'main']] };
     if (g.state === 'held') return { tag: g.loss >= 10 ? `${g.mistake.played} drops your win chance by ${g.loss} points` : `${g.mistake.played} gives something away`, tone: 'danger', title: g.step >= 2 ? g.lesson.why : g.mistake.question, text: g.step >= 2 ? [walk.step ? '' : 'Click through the moves below, then try another one on the board.'] : [...ladder(g.mistake, g.step), g.habit && `Your habit again: ${g.habit.name.toLowerCase()}.`],
       buttons: [...(g.step < 2 ? [['step', g.step ? 'Show the answer' : 'Give me a hint', 'main']] : []), ['anyway', `Play ${esc(g.mistake.played)} anyway`, 'plain']] };
     if (g.state === 'foe' || g.state === 'checking') return { tag: foe, title: g.state === 'foe' ? (maia.ready ? 'Thinking' : 'Your opponent is on the way.') : 'Your move is in.', text: [] };
@@ -528,12 +568,13 @@ const play = {
     if (g.threat) return { tag: 'Their plan', tone: g.threat.uci ? 'danger' : '', title: g.threat.title, text: [g.threat.text], buttons: [['hint', 'Hint'], ['clear', 'Got it', 'main']] };
     const played = g.sans.at(-1);
     return { tag: foe, title: played ? `${side(g.me === 'w' ? 'b' : 'w')} played ${played}.` : 'You start.',
-      text: [played ? describe(g.fens.at(-2), g.ucis.at(-1), g.me, { prev: g.ucis.length > 1 ? g.chess.history({ verbose: true }).at(-2) : null }).text : '', this.check()], buttons: [['hint', 'Hint', 'main'], ...(played ? [['threat', 'What do they want?']] : [])] };
+      text: [!played && g.from?.goal, played ? describe(g.fens.at(-2), g.ucis.at(-1), g.me, { prev: g.ucis.length > 1 ? g.chess.history({ verbose: true }).at(-2) : null }).text : '', g.rated ? '' : this.check()], buttons: g.rated ? [] : [['hint', 'Hint', 'main'], ...(played ? [['threat', 'What do they want?']] : [])] };
   },
 
   // The question to ask before every move. It follows the habit the coach is working on.
   check() {
     const g = this.game;
+    if (g.from?.rule) return g.from.rule;
     const canCastle = new RegExp(g.me === 'w' ? '[KQ]' : '[kq]').test(g.chess.fen().split(' ')[2]);
     const h = [habitNow(), ...habits()].find(x => x && (x.key !== 'castle' || canCastle) && (x.key !== 'ignored' || g.ucis.length));
     return h ? `Before you move: ${h.ask[0].toLowerCase()}${h.ask.slice(1)}` : 'Before you move: what is free, and what of yours is hanging?';
@@ -690,18 +731,20 @@ const play = {
     g.reason = resigned ? 'You resigned' : c.isCheckmate() ? 'Checkmate' : c.isStalemate() ? 'Stalemate' : c.isThreefoldRepetition() ? 'Same position three times' : c.isInsufficientMaterial() ? 'Not enough pieces to mate' : 'Fifty moves without progress';
     const step = g.won ? 100 : g.won === false ? -100 : 0;
     const next = Math.max(LEVELS[0], Math.min(LEVELS.at(-1), g.rating + step));
-    if (!g.custom && g.ucis.length >= 20 && next !== g.rating) { store.elo = next; g.nextRating = next; }
+    if (!g.custom && !(store.auto && level()?.settled) && g.ucis.length >= 20 && next !== g.rating) { store.elo = next; g.nextRating = next; }
+    if (g.from?.lesson && !resigned) store.learn[g.from.lesson] = { ...store.learn[g.from.lesson], played: true };
     keep();
     this.show();
-    if (g.ucis.length >= 6 && g.ucis.some((_, i) => g.fens[i].split(' ')[1] === g.me)) this.analyse(g);
+    if ((g.rated || g.ucis.length >= 6) && g.ucis.some((_, i) => g.fens[i].split(' ')[1] === g.me)) this.analyse(g);
   },
 
   async analyse(g) {
     const won = g.won === null ? '1/2-1/2' : g.won === (g.me === 'w') ? '1-0' : '0-1';
     const names = [store.player, `Maia ${g.rating}`];
     if (g.me === 'b') names.reverse();
-    const result = await analyseGame(engine, { id: `lvdvs ${Date.now()}`, white: names[0], black: names[1], date: today(), result: won, me: g.me, start: g.fens[0], moves: g.ucis },
-      { movetime: 80, recheck: 400, book: await book, stopped: () => this.game !== g, onProgress: p => {
+    const result = await analyseGame(engine, { id: `lvdvs ${Date.now()}`, white: names[0], black: names[1], date: today(), result: won, me: g.me, start: g.fens[0], moves: g.ucis, level: g.rating, rated: g.rated },
+      // A rated game counts even when the next one has started.
+      { movetime: 80, recheck: 400, book: await book, stopped: () => this.game !== g && !g.rated, onProgress: p => {
         const n = Math.round(p * 100);
         if (n === g.progress) return;
         g.progress = n;
@@ -713,7 +756,14 @@ const play = {
     const focus = habitNow();
     result.added = Date.now();
     if (g.bill) { g.bill.game = result.id; if (store.costs[g.bill.id]) store.costs[g.bill.id].game = result.id; }
+    const was = level();
     store.games.unshift(result);
+    if (g.rated) {
+      const t = level(), moved = was && Math.round(t.r - was.r);
+      g.levelLine = t.settled ? `Your level: ${convert('rapid', t.r, t.rd).value}${moved ? `, ${moved > 0 ? 'up' : 'down'} ${Math.abs(moved)}` : ''}.` : `${t.count} of 5 games played to find your level.`;
+      const old = store.elo;
+      if (follow() && store.elo !== old) g.nextRating = store.elo;
+    }
     if (Object.keys(g.notes).length) store.notes[result.id] = { moves: g.notes, by: g.by, at: Date.now() };
     store.drills = [...g.held.filter(h => !result.drills.some(d => d.id === h.id)), ...store.drills].slice(0, 300);
     g.slips = new Set(result.drills.map(d => d.ply));
@@ -747,7 +797,9 @@ const play = {
       look: async () => { store.look = el.dataset.look; keep(); await setLook(store.look); board.restyle(); this.drawSetup(); panel.querySelector(`[data-look=${store.look}]`)?.focus(); },
       live: () => { store.live = el.dataset.live; keep(); this.drawSetup(); panel.querySelector(`[data-live=${store.live}]`)?.focus(); },
       habit: () => { store.habit = el.dataset.habit; this.choosing = false; keep(); this.drawSetup(); panel.querySelector('[data-act=choose]')?.focus(); },
-      coached: () => { store.coached = !!el.dataset.coached; keep(); this.drawSetup(); panel.querySelector('[data-coached][aria-pressed=true]')?.focus(); },
+      kind: () => { const k = el.dataset.kind; store.rated = k === 'rated'; if (k !== 'rated') store.coached = k === 'coached'; keep(); this.drawSetup(); panel.querySelector('[data-kind][aria-pressed=true]')?.focus(); },
+      auto: () => { store.auto = true; this.drawSetup(); keep(); $('#range').focus(); },
+      level: () => levelPanel.open(),
       choose: () => { this.choosing = true; this.drawSetup(); panel.querySelector('[data-habit][aria-pressed=true]')?.focus(); },
       ai: () => aiPanel.open(),
       practise: () => { drills.theme = 'habit'; drills.now = null; go('drills'); },
@@ -788,6 +840,218 @@ const play = {
     this.show();
   },
   arrow(d) { if (walk.step) walk.go(walk.at + d); else if (this.game) this.browse(this.game.view + d); },
+};
+
+// Plays a try on the board and asks the engine if it is good enough. Other good moves than the best one count.
+async function judge(d, uci) {
+  const next = new Chess(d.fen), m = next.move(toMove(uci)), best = uci === d.before.pv[0];
+  board.set(next.fen(), { last: uci });
+  const after = best ? { cp: -d.before.cp, mate: d.before.mate && -d.before.mate, pv: [] } : await evaluate(engine, next.fen(), { movetime: 500 });
+  return { m, next, after, best, good: best || (loss(d.before, after) < 7 && !isBigMistake(uci, d.before, after, next.fen())) };
+}
+
+/* Learn */
+// The words of a lesson with a small picture each. A star marks the piece that is meant.
+const tiny = rows => `<svg viewBox="0 0 50 30" aria-hidden="true">${rows.flatMap((row, y) => [...row.matchAll(/(.)(\*?)/g)].map(([, c, star], x) => `<rect x="${x * 10}" y="${y * 10}" width="10" height="10" class="${star ? 'on' : (x + y) % 2 ? 'dark' : 'light'}"/>${c === '.' ? '' : `<image x="${x * 10 + .5}" y="${y * 10 + .5}" width="9" height="9" href="${pieceSrc((c < 'a' ? 'w' : 'b') + c.toUpperCase())}"/>`}`)).join('')}</svg>`;
+const keyOf = l => `<div class="notes"><h3>Remember</h3><p>${esc(l.rule)}</p></div><dl class="words">${(l.words ?? []).map(([word, means, rows]) => `<div>${tiny(rows)}<dt>${esc(word)}</dt><dd>${esc(means)}</dd></div>`).join('')}</dl>`;
+
+const learn = {
+  units: null,
+  session: null,
+
+  async enter() {
+    this.show();
+    if (this.units) return;
+    this.error = null;
+    const load = path => fetch(path).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    // Units for members stay out of the public site until there is a server that checks who asks.
+    const [first, ...rest] = await Promise.all([load('data/unit-1.json'), ...(atHome ? [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => load(`private/unit-${n}.json`)) : [])]);
+    this.units = first && [first, ...rest.filter(Boolean)];
+    this.error = this.units ? null : 'The lessons could not be loaded. Check your connection.';
+    this.show();
+  },
+
+  start(id) {
+    this.lesson = this.units.flatMap(u => u.lessons).find(l => l.id === id);
+    const seen = new Set(this.lesson.tries.map(p => p.id));
+    this.session = new Session(this.lesson, pickYours(this.lesson, allDrills(), habitOf, store.progress, seen));
+    this.ready();
+  },
+
+  // A new item: nothing tried, no hint yet.
+  ready() {
+    const s = this.session, p = s.item;
+    walk.close();
+    this.state = 'ask';
+    this.step = 0;
+    this.clean = true;
+    this.tried = null;
+    if (s.over) {
+      store.learn[this.lesson.id] = { ...store.learn[this.lesson.id], ...s.result() };
+      keep();
+    } else if (p.before) this.hint = hintFor(p.fen, p.before);
+    this.picked = [];
+    const fen = p?.fen ?? this.lesson.play.fen;
+    if (board.root.getBoundingClientRect().top < 0) scrollTo(0, 0);
+    board.flip(p?.me === 'b' || (!!p?.before && fen.split(' ')[1] === 'b'));
+    this.show();
+  },
+
+  async move(uci) {
+    const s = this.session, p = s?.item;
+    if (!p?.before || !['ask', 'wrong'].includes(this.state)) return;
+    this.state = 'checking';
+    const { m, next, after, best, good } = await judge(p, uci);
+    if (this.session?.item !== p || this.state !== 'checking') return;
+    this.tried = { uci, san: m.san, fen: next.fen(), best };
+    if (good) {
+      this.state = 'right';
+      s.solved(true, this.clean);
+      if (p.mine && this.clean && !p.again) this.record(p, true);
+    } else {
+      this.state = 'wrong';
+      this.told = makeLesson(p.fen, uci, p.before, after);
+      this.reply = after.pv?.[0] ?? null;
+      this.miss(p, uci, after);
+    }
+    this.show();
+  },
+
+  // A clicked square or a chosen plan.
+  pick(what) {
+    const p = this.session?.item;
+    if (!['spot', 'plan'].includes(p?.kind) || !['ask', 'wrong'].includes(this.state) || this.picked.includes(what)) return;
+    const good = p.kind === 'spot' ? find(p.want, p.fen).includes(what) : p.options[what].good;
+    this.picked.push(what);
+    this.state = good ? 'right' : 'wrong';
+    if (good) this.session.solved(true, this.clean); else this.clean = false;
+    this.show();
+  },
+
+  record(p, clean) {
+    store.progress[p.id] = schedule(store.progress[p.id], clean);
+    keep();
+  },
+  // The first wrong try of a position goes to Drills, so it comes back another day.
+  miss(p, uci, after) {
+    if (this.clean && !p.again) {
+      if (p.mine) this.record(p, false);
+      else if (after && !allDrills().some(d => d.id === p.fen)) { store.drills.unshift(makeDrill(p.fen, uci, p.before, after, { ply: 0, last: p.last, against: this.lesson.name, lesson: this.lesson.id, date: today() })); keep(); }
+    }
+    this.clean = false;
+  },
+
+  home() {
+    board.flip(false);
+    const us = this.units, h = habitNow();
+    if (!us) {
+      board.set(new Chess().fen());
+      return draw(coach(this.error ? { title: this.error, buttons: [['reload', 'Try again', 'main']] } : { title: 'Loading' }) + '<div class="scroll"></div>');
+    }
+    const last = us.flatMap(u => u.lessons).filter(l => store.learn[l.id]?.done).sort((a, b) => store.learn[b.id].done - store.learn[a.id].done)[0];
+    const next = last ? following(us, last.id, store.learn) : nextLesson(us, store.learn), on = next ?? us[0].lessons[0], doneIn = u => u.lessons.filter(l => store.learn[l.id]?.done).length;
+    const first = on.show[0];
+    board.set(first.fen, { marks: first.marks ?? {} });
+    const row = (l, i) => {
+      const r = store.learn[l.id], yours = h && l.habit === h.key;
+      return `<button data-act="open" data-lesson="${l.id}"${l === next ? ' aria-current="step"' : ''}><i class="${r?.done ? 'done' : ''}">${r?.done ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>' : i + 1}</i><b>${esc(l.name)}</b><span>${r?.done ? `Done, ${r.first} of ${r.of} first try` : esc(l.about)}</span>${yours ? `<em>Your habit: ${h.name.toLowerCase()}</em>` : ''}</button>`;
+    };
+    const coming = us[0].coming.filter(n => !us.some(u => u.name === n));
+    const block = u => `<details class="unit"${u.lessons.includes(on) ? ' open' : ''}><summary><h2>${esc(u.name)}</h2><span>${doneIn(u)} of ${u.lessons.length}</span><p>${esc(u.about)}</p></summary><div class="lessons">${u.lessons.map(row).join('')}</div></details>`;
+    draw(`<div class="setup">${us.map(block).join('')}
+      ${coming.length ? `<details class="more"><summary><b>${coming.length} more units are coming</b></summary><p class="coming">${coming.map(esc).join('<br>')}</p></details>` : ''}</div>
+      <div class="foot">${next ? `<button class="btn main wide" data-act="open" data-lesson="${next.id}">${us.some(doneIn) ? 'Next lesson' : 'Start'}: ${esc(next.name)}</button>` : '<button class="btn main wide" data-act="drills">All done. Keep it fresh in Drills</button>'}</div>`);
+  },
+
+  // Questions about the board itself: click a square, or choose a plan. No engine needed.
+  quiz(p, l, top) {
+    const s = this.session, last = this.picked.at(-1), right = this.state === 'right', shown = this.state === 'shown', done = right || shown, wrong = this.state === 'wrong', spot = p.kind === 'spot';
+    const answer = spot ? find(p.want, p.fen) : [], marks = {};
+    if (spot && done) for (const q of answer) marks[q] = 'good';
+    if (spot && wrong) marks[last] = 'wrong';
+    if (!spot && done) Object.assign(marks, p.marks);
+    const move = !spot && (p.options.find(o => o.good).move ?? p.move ?? p.threat), arrows = !spot && done && move ? [{ uci: move, kind: p.threat ? 'danger' : 'good' }] : [];
+    if (wrong && p.options?.[last].move) arrows.push({ uci: p.options[last].move, kind: 'wrong' });
+    if (spot && !done) {
+      board.arrangeFree(placementToMap(p.fen), q => this.pick(q));
+      board.mark(marks, []);
+    } else board.set(p.fen, { marks, arrows });
+    const names = isLine(p.want ?? '') ? `the ${answer[0]?.[0]} file` : answer.join(' and ');
+    const info = right ? { tag: this.clean ? 'Correct' : 'Correct this time', tone: 'good', title: spot ? `Yes, ${isLine(p.want) ? names : last}.` : p.ask, text: [spot ? p.yes : p.options[last].why] }
+      : shown ? { title: `The answer is ${names}.`, text: [p.yes, 'You get this one again at the end.'] }
+      : { tag: wrong ? (spot ? `Not ${last}` : 'Not this one') : p.again ? 'Once more' : `Question ${s.at - l.show.length + 1} of ${s.total}`, tone: wrong ? 'danger' : undefined, title: p.ask, text: [wrong && (spot ? notThis(p.want, p.fen, last) : p.options[last].why), this.step && p.hint] };
+    const choices = spot ? '' : `<div class="plans">${p.options.map((o, i) => `<button data-act="choose" data-i="${i}" class="${done && o.good ? 'good' : this.picked.includes(i) ? 'bad' : ''}" ${done || this.picked.includes(i) ? 'disabled' : ''}>${esc(o.text)}</button>`).join('')}</div>`;
+    const foot = done ? '<button class="btn main wide" data-act="next">Next</button>' : !this.step ? '<button class="btn wide" data-act="step">Give me a hint</button>' : spot ? '<button class="btn wide" data-act="solve">Show the answer</button>' : '';
+    draw(`${top}${coach(info)}${choices}<div class="scroll read">${spot || done || this.step ? keyOf(l) : ''}</div>${foot && `<div class="foot">${foot}</div>`}`, `${s.at} ${this.state}`);
+  },
+
+  show() {
+    if (mode !== 'learn') return;
+    bar(null);
+    const s = this.session;
+    if (!s) return this.home();
+    const l = this.lesson, p = s.item;
+    const top = `<div class="trail"><button class="btn plain small" data-act="leave"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>All lessons</button><div class="meter" role="progressbar" aria-label="Lesson" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.part * 100)}"><i style="width:${s.part * 100}%"></i></div></div>`;
+    if (s.over) {
+      board.set(l.play.fen);
+      const r = store.learn[l.id], next = following(this.units, l.id, store.learn);
+      return draw(top + coach({ tag: 'Lesson done', tone: 'good', title: `${r.first} of ${r.of} on the first try.`, text: [r.first === r.of ? 'Every one of them.' : l.tries[0].before ? 'Your wrong tries are in Drills now and come back another day.' : 'Do this lesson again in a few days and try for all of them.'] })
+        + `<div class="scroll read"><p class="rule"><b>Remember</b> ${esc(l.rule)}</p><div class="playout"><h3>Now use it in a game</h3><p>${esc(l.play.goal)}</p><button class="btn" data-act="playout">Play it against the bot</button></div></div><div class="foot"><button class="btn main wide" data-act="${next ? 'open' : 'leave'}" data-lesson="${next?.id ?? ''}">${next ? `Next lesson: ${esc(next.name)}` : 'All lessons'}</button></div>`);
+    }
+    if (p.kind === 'show') {
+      board.set(p.fen, { marks: p.marks ?? {}, arrows: (p.arrows ?? []).map(([uci, kind]) => ({ uci, kind })) });
+      draw(top + `<div class="scroll told"><h2>${esc(l.name)}</h2>${l.show.slice(0, s.at + 1).map((x, i) => x.fen !== p.fen ? '' : `<div class="talk${i < s.at ? ' past' : ''}"><img src="${pieceSrc('wK')}" alt="Coach"><p>${esc(x.text)}</p></div>`).join('')}</div>
+        <div class="foot">${s.at ? '<button class="btn plain" data-act="before">Back</button>' : ''}<button class="btn main" data-act="next">${l.show[s.at + 1] ? 'Next' : 'Let me try'}</button></div>`, `${s.at}`);
+      const box = panel.querySelector('.told');
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
+    if (!p.before) return this.quiz(p, l, top);
+    const who = side(p.fen.split(' ')[1]), tempt = p.tempt && new Chess(p.fen).move(toMove(p.tempt)).san;
+    let info, marks = {}, arrows = [], fen = p.fen, last = p.last ?? null, active = false, foot = '';
+    const go = '<button class="btn main wide" data-act="next">Next</button>';
+    if (this.state === 'right') {
+      fen = this.tried.fen; last = this.tried.uci;
+      marks = { [last.slice(2, 4)]: 'good' };
+      info = { tag: this.clean ? 'Correct' : 'Correct this time', tone: 'good', title: `${this.tried.san} works.`, text: [this.tried.best ? this.hint.answer : `Good. ${this.hint.san} was possible too. ${this.hint.answer}`] };
+      foot = go;
+    } else if (this.state === 'shown') {
+      arrows = [{ uci: p.before.pv[0], kind: 'good' }];
+      info = { title: `The answer is ${this.hint.san}.`, text: [this.hint.answer, 'You get this one again at the end.'] };
+      foot = go;
+    } else {
+      active = this.state !== 'checking';
+      const wrong = this.state === 'wrong';
+      if (this.step) marks = focusMarks(this.hint, this.step - 1, 'look');
+      if (wrong && !this.step) { marks = { [this.tried.uci.slice(2, 4)]: 'danger' }; if (this.reply) arrows = [{ uci: this.reply, kind: 'danger' }]; }
+      if (wrong) info = { tag: `${this.tried.san} does not work`, tone: 'danger', title: 'Try another move.', text: [this.step < 1 && this.told.why, this.step >= 1 && this.hint.question, this.step >= 2 && this.hint.focusText] };
+      else info = { tag: p.mine ? `From your game against ${p.against}` : p.again ? 'Once more' : `Position ${s.at - l.show.length + 1} of ${s.total}`, title: p.mine ? `${who} to move. Find a better move than you did.` : `${who} to move. ${l.ask.replace('{tempt}', tempt ?? '')}`, text: [this.step >= 1 && this.hint.question, this.step >= 2 && this.hint.focusText] };
+      foot = this.step < 2 ? `<button class="btn wide" data-act="step" ${active ? '' : 'disabled'}>${this.step ? 'Give me more' : 'Give me a hint'}</button>` : `<button class="btn wide" data-act="solve" ${active ? '' : 'disabled'}>Show the answer</button>`;
+    }
+    const done = ['right', 'shown'].includes(this.state);
+    if (done) walk.open(`${p.id} done`, [{ name: `Show why ${this.hint.san}`, tone: 'good', steps: betterLine(p.fen, p.before) }]);
+    else if (this.state === 'wrong') walk.open(`${p.id} ${this.tried.uci}`, [{ name: `Show what ${this.tried.san} allows`, tone: 'danger', steps: this.told.played }]);
+    const taught = done || this.state === 'wrong';
+    if (!(taught && showStep()) && this.state !== 'checking') board.set(fen, { last, active, marks, arrows });
+    draw(`${top}${coach(info)}<div class="scroll read">${taught ? walk.html(esc, true) : ''}${walk.step ? '' : `<div class="notes"><h3>Remember</h3><p>${esc(l.rule)}</p></div>`}</div><div class="foot">${foot}</div>`, `${s.at} ${this.state}`);
+  },
+
+  act(name, el) {
+    const s = this.session, acts = {
+      reload: () => this.enter(),
+      open: () => this.start(el.dataset.lesson ?? nextLesson(this.units, store.learn).id),
+      leave: () => { this.session = null; walk.close(); this.show(); },
+      drills: () => go('drills'),
+      next: () => { s.next(); this.ready(); },
+      before: () => { s.back(); this.ready(); },
+      step: () => { this.step++; walk.go(-1); },
+      choose: () => this.pick(Number(el.dataset.i)),
+      solve: () => { if (s.item.before) this.miss(s.item); else this.clean = false; s.solved(false, false); this.state = 'shown'; this.show(); },
+      playout: () => play.begin(this.lesson.play.fen, this.lesson.play.fen.split(' ')[1], { mode: 'learn', lesson: this.lesson.id, goal: this.lesson.play.goal, rule: this.lesson.rule }),
+    };
+    acts[name]?.();
+  },
+  arrow(d) { if (walk.step) walk.go(walk.at + d); else if (this.session?.item?.kind === 'show') { if (d > 0) this.act('next'); else if (this.session.at) this.act('before'); } },
 };
 
 /* Drills */
@@ -831,13 +1095,9 @@ const drills = {
   async move(uci) {
     const d = this.now;
     if (!d || !['ask', 'wrong'].includes(this.state)) return;
-    const next = new Chess(d.fen);
-    const m = next.move(toMove(uci));
     this.state = 'checking';
-    board.set(next.fen(), { last: uci });
-    const after = uci === d.before.pv[0] ? { cp: -d.before.cp, mate: d.before.mate && -d.before.mate, pv: [] } : await evaluate(engine, next.fen(), { movetime: 500 });
+    const { m, next, after, good } = await judge(d, uci);
     if (this.now !== d || this.state !== 'checking') return;
-    const good = uci === d.before.pv[0] || (loss(d.before, after) < 7 && !isBigMistake(uci, d.before, after, next.fen()));
     const slower = good && this.hint.theme === 'mate' && !next.isCheckmate() && !(after.mate < 0);
     this.tried = { uci, san: m.san, fen: next.fen(), best: uci === d.before.pv[0], slower };
     if (good) {
@@ -867,17 +1127,17 @@ const drills = {
       return;
     }
     const who = side(this.me());
-    const from = `From your game against ${d.against}, move ${moveNo(d.fen)}`;
+    const from = d.lesson ? `From the lesson ${d.against}` : `From your game against ${d.against}, move ${moveNo(d.fen)}`, was = d.lesson ? 'In the lesson you tried' : 'In the game you played';
     let info, marks = {}, arrows = [], fen = d.fen, last = d.last, active = false;
     if (this.state === 'right') {
       fen = this.tried.fen; last = this.tried.uci;
       marks = { [last.slice(2, 4)]: 'good' };
       const own = this.tried.best ? this.hint.answer : this.tried.slower ? `${this.tried.san} keeps you winning, but there was a checkmate. ${this.hint.answer}` : `${this.tried.san} is good too. ${this.hint.answer}`;
       info = { tag: this.clean ? 'Correct' : 'Correct this time', tone: 'good', title: `${this.tried.san} works.`,
-        text: [own, `In the game you played ${d.playedSan}. ${this.clean ? `Back in ${GAPS[store.progress[d.id].box]} day${GAPS[store.progress[d.id].box] > 1 ? 's' : ''} to check it stuck.` : 'It returns soon. Solve it first try to mark it solved.'}`], buttons: [['next', 'Next position', 'main']] };
+        text: [own, `${was} ${d.playedSan}. ${this.clean ? `Back in ${GAPS[store.progress[d.id].box]} day${GAPS[store.progress[d.id].box] > 1 ? 's' : ''} to check it stuck.` : 'It returns soon. Solve it first try to mark it solved.'}`], buttons: [['next', 'Next position', 'main']] };
     } else if (this.state === 'shown') {
       arrows = [{ uci: d.before.pv[0], kind: 'good' }];
-      info = { title: `The answer is ${this.hint.san}.`, text: [this.hint.answer, `In the game you played ${d.playedSan}.`], buttons: [['next', 'Next position', 'main']] };
+      info = { title: `The answer is ${this.hint.san}.`, text: [this.hint.answer, `${was} ${d.playedSan}.`], buttons: [['next', 'Next position', 'main']] };
     } else if (this.state === 'wrong') {
       active = true;
       marks = this.step ? focusMarks(this.hint, 1, 'look') : { [this.tried.uci.slice(2, 4)]: 'danger' };
@@ -1202,6 +1462,7 @@ const review = {
         const { games } = await (await fetch(url)).json();
         pgns.push(...games.filter(g => g.rules === 'chess' && g.pgn).reverse().map(g => g.pgn));
       }
+      await readAnchor();
       if (!pgns.length) throw new Error(`${name} has no finished games yet.`);
     } catch (e) {
       this.busy = null;
@@ -1260,10 +1521,11 @@ const review = {
   arrow(d) { if (walk.step) walk.go(walk.at + d); else this.browse(this.ply + d); },
 };
 
-const modes = { play, drills, review };
+const modes = { learn, play, drills, review };
 const today = () => new Date().toLocaleDateString('sv-SE');
 
 function markTabs() {
+  document.body.dataset.mode = mode;
   document.querySelectorAll('[role=tab]').forEach(t => {
     t.setAttribute('aria-selected', t.dataset.mode === mode);
     t.tabIndex = t.dataset.mode === mode ? 0 : -1;
@@ -1291,7 +1553,7 @@ panel.addEventListener('click', e => {
 const shut = () => { const m = panel.querySelector('details.menu[open]'); if (m) m.open = false; return m; };
 document.addEventListener('click', e => { if (!e.target.closest('.menu > summary')) shut(); });
 panel.addEventListener('input', e => {
-  if (e.target.id === 'range') { store.elo = Number(e.target.value); $('#rating').textContent = store.elo; keep(); }
+  if (e.target.id === 'range') { store.auto = false; store.elo = Number(e.target.value); $('#rating').textContent = store.elo; keep(); }
   if (e.target.id === 'stop') { store.stop = e.target.checked; keep(); }
   if (e.target.id === 'games') { review.pick(e.target.value); review.enter(); $('#games').focus(); }
 });
@@ -1317,6 +1579,7 @@ engine.failed.then(() => draw(coach({ tag: 'Engine stopped', tone: 'danger', tit
 if (!atHome) offerExtension($('#get-extension'), $('#get'));
 const aiPanel = new AiPanel($('#ai'), { costs: () => store.costs, synced: () => !!shared.state(), key: () => ({ any: !!apiKey(), own: !!store.key }), quota: async () => (apiKey() ? quota(apiKey()) : null),
   free: () => review.free?.left, save: key => review.setKey(key), drop: () => review.dropKey(), changed: () => { if (mode === 'play' && !play.game && !play.custom) play.setup(); } });
+const levelPanel = new LevelPanel($('#level'), { level, anchored, fresh: async () => store.player && !(anchored() && Date.now() - store.anchor.read < 3600_000) && readAnchor() });
 $('#ai-open').addEventListener('click', () => aiPanel.open());
 $('#about-open').addEventListener('click', () => $('#about').showModal());
 $('#about').addEventListener('click', e => { if (e.target.id === 'about' || e.target.closest('[data-close]')) $('#about').close(); });
@@ -1330,7 +1593,7 @@ document.addEventListener('visibilitychange', () => {
 // A member link holds a personal code. The server knows if it is good.
 async function openMember() {
   const code = location.hash.match(/^#member=([\w-]{20,60})$/)?.[1];
-  if (code) { history.replaceState(null, '', location.pathname); store.member = code; store.coached = true; keep(); }
+  if (code) { history.replaceState(null, '', location.pathname); store.member = code; store.coached = true; store.rated = false; keep(); }
   if (!store.member || atHome) return;
   const r = await fetch('/api/live', { headers: { Authorization: `Bearer ${store.member}` } }).catch(() => null);
   if (r?.status === 401) { store.member = ''; keep(); }
@@ -1347,5 +1610,5 @@ async function openLink() {
 }
 openMember();
 addEventListener('hashchange', () => { openMember(); openLink(); });
-if (!(await openLink())) go(location.pathname === '/review' ? 'review' : 'play');
-if (new URLSearchParams(location.search).has('debug')) window.lvdvs = { play, drills, review, store, board, maia, engine, walk };
+if (!(await openLink())) go({ '/review': 'review', '/learn': 'learn' }[location.pathname] ?? 'play');
+if (new URLSearchParams(location.search).has('debug')) window.lvdvs = { learn, play, drills, review, store, board, maia, engine, walk };

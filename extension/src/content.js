@@ -65,8 +65,8 @@
     open(hit.el, hit.game);
   }, true);
 
-  // Borrows the classes of chess.com's button, so it looks like one of theirs. Other controls, like
-  // the row of move counts, only carry the name as a label: they count when there is no real button.
+  // Has its own look, so nobody takes it for a button of chess.com. Other controls, like the row of
+  // move counts, only carry the name as a label: they count when there is no real button.
   function addButtons() {
     const all = [...document.querySelectorAll('a, button, [role=button]')].filter(el => !el.dataset.lvdvs && saysReview(el));
     const shown = all.filter(readsReview).some(el => el.getClientRects().length);
@@ -76,13 +76,9 @@
       if (el.nextElementSibling?.dataset.lvdvs || !target([el])) continue;
       const b = document.createElement('button');
       b.type = 'button';
-      if (readsReview(el)) b.className = el.className.replace(/\bcc-button-primary(?=_|\s|$)/, 'cc-button-secondary');
-      else {
-        b.className = document.querySelector('button[class*="cc-button-secondary"]')?.className ?? '';
-        b.style.cssText = 'width: calc(100% - 32px); margin: 12px 16px 0;';
-      }
+      b.style.cssText = `box-sizing: border-box; height: 40px; padding: 0 16px; border: 1px solid #ffffff38; border-radius: 8px; background: #161618; color: #f2f2f0; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; ${readsReview(el) ? 'width: 100%; margin: 8px 0 0;' : 'width: calc(100% - 32px); margin: 12px 16px 0;'}`;
       b.dataset.lvdvs = '1';
-      b.textContent = 'LVDVS Game Review';
+      b.textContent = 'Review in LVDVS';
       el.after(b);
     }
   }

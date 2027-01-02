@@ -100,7 +100,7 @@ export function greet(g, { grades, pos }) {
   const count = k => own.filter(i => grades[i] === k).length;
   const star = own.find(i => grades[i] === 'brilliant') ?? own.find(i => grades[i] === 'great');
   const fine = count('best') + count('brilliant') + count('great');
-  const praise = star !== undefined ? `Your ${pos[star + 1].san.replace(/[+#]/, '')} on ${at(star)} was ${GRADES[grades[star]].name.toLowerCase()}.`
+  const praise = star !== undefined ? `Your ${pos[star + 1].san.replace(/[+#]/, '')} on ${at(star)} was a ${GRADES[grades[star]].name.toLowerCase()}.`
     : fine >= 3 ? `You found the best move ${fine} times.`
     : own.filter(i => ['excellent', 'good'].includes(grades[i])).length >= 5 ? 'Most of your moves were solid.' : '';
 

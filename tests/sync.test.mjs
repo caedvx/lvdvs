@@ -166,3 +166,13 @@ test('totals by day, week and month', () => {
   run.add(0.001); run.add(0.002);
   assert.ok(Object.keys(costs).length === 1 && Math.abs(costOf(costs, 'g') - 0.003) < 1e-9);
 });
+
+test('lessons done on two devices add up, and a copy from before the lessons erases none', async () => {
+  const a = device(), b = device();
+  a.store.learn = { free: { done: 5, first: 7, of: 7 } }; b.store.learn = { trap: { done: 6, first: 3, of: 7, played: true } };
+  await a.create(); await b.join(a.state().code); await a.now();
+  assert.deepEqual(Object.keys(a.store.learn).sort(), ['free', 'trap']);
+  assert.equal(print(a), print(b));
+  const old = S.pack(empty()); delete old.learn;
+  assert.deepEqual(S.combine(S.pack(a.store), old).learn, a.store.learn);
+});

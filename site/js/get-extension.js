@@ -28,7 +28,7 @@ export async function offerExtension(button, dialog) {
         : '<li>Unpack it into a folder you will keep.</li><li>Open <b>chrome://extensions</b> and turn on Developer mode.</li><li>Press <b>Load unpacked</b> and pick that folder.</li>'}</ol>
       <p class="quiet">Chromium browsers only update extensions from their store by themselves. Here, this button comes back when there is a new version.</p>`;
   dialog.innerHTML = `<h2 id="get-title" class="caps">${here ? 'Update' : 'Extension'}</h2>
-    <p>Adds an LVDVS Game Review button on chess.com, for games against people and bots.</p>${steps}<button class="btn plain close" data-close>Close</button>`;
+    <p>Adds a Review in LVDVS button on chess.com, for games against people and bots. Not affiliated with Chess.com.</p>${steps}<button class="btn plain close" data-close>Close</button>`;
   button.addEventListener('click', () => dialog.showModal());
   dialog.addEventListener('click', e => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
 }

@@ -2,20 +2,22 @@
 
 Live at [lvdvs.caedvx.com](https://lvdvs.caedvx.com).
 
-A chess trainer that runs entirely in your browser. Play a human-like opponent, drill your own mistakes, and review games.
+A chess trainer that runs entirely in your browser. Not affiliated with Chess.com or Lichess. Play a human-like opponent, drill your own mistakes, and review games.
 
 - **Play:** Maia-3 plays like people with the chosen chess.com rapid rating (400 to 1600), mistakes included. Big mistakes are held before they count, and hints come in steps.
+- **Learn:** short lessons. The coach shows an idea, you try it, then you meet it in your own games' mistakes, and you can play it out against the bot. Positions you miss come again. Unit 1, free and hanging pieces, is open to all. More units, on strategy, are for members and not in this repository.
 - **Live feedback:** each move is graded as you play. With your own OpenRouter key the coach also comments on slips and best finds, about $0.001 a game.
 - **Drills:** positions from your own games. Failed ones return sooner.
 - **Review:** one key move at a time, with a win-chance graph. Every mistake is explained, and what you should have played and what your move allows can be shown on the board.
 - **Sync (optional):** one code keeps games, drills, coach text and settings the same on all your devices. Encrypted in the browser before it is sent; the server cannot read it. Your OpenRouter key is never synced.
 - **Any position:** play on from a review or a drill, set up a board by hand, or paste a FEN.
-- **Moves graded like chess.com:** brilliant to blunder, in the same colours, on the board, in the move list and in a report. Loss bands follow chess.com's published ones; a lost queen or rook counts as a blunder even in a decided game. Grades will not always match chess.com's.
+- **Every move graded:** from masterstroke to blunder, on the board, in the move list and in a report. Grades follow the win chance a move loses; a lost queen or rook counts as a blunder even in a decided game.
+- **Your level:** an estimated rating with an honest range, on chess.com, Lichess, US Chess and FIDE scales.
 - **Habits:** the coach finds the mistake you repeat most, asks about it before your moves, names it when it happens again and collects its drills.
 - **A coach that talks through every game:** how the game went, where it turned, and a comment on each move of both sides. Built from grades, engine lines and the board; no language model, no key, free.
 - **Key moves click-through:** Previous and Next (or P and N) go from one of your key moves to the next and skip the rest. Each slip among them shows the move you should have played and why.
 - **Moves explained by a language model (optional):** your key moves or every move; with an OpenRouter key, a language model writes a short coach text for each move. With credit on the key a game costs about $0.002; without credit it uses free models, which are slower and often busy. They get only facts from the engine and the board, and sentences naming a move, piece or square that is not there are dropped. The text can still be wrong. Moves and positions go to OpenRouter; player names do not. Each review shows what it cost, and "AI key and costs" adds up today, this week, this month and all time. Your key is kept in your browser and sent only to OpenRouter. Without a key, the hosted site can give each visitor a few free reviews a month; those pass through `functions/api/coach.js`, which counts them by a keyed hash of the IP address that is deleted after the month.
-- **Extension:** adds an "LVDVS Game Review" button beside chess.com's Game Review, which opens the same game here, games against bots included. chess.com's button keeps working; a switch in the popup makes it open LVDVS too.
+- **Extension:** adds an "Review in LVDVS" button beside chess.com's Game Review, which opens the same game here, games against bots included. chess.com's button keeps working; a switch in the popup makes it open LVDVS too.
 
 ## Run
 
@@ -45,6 +47,23 @@ Maia-3 counts in Lichess ratings, which run higher than chess.com's. The scale w
 | 1600 | 4.3 ± 0.6 | 1800 | 1960 | 1905 |
 
 The line used is 1.05 × rating + 225. Expect it to be right within a couple of hundred points, not exact.
+
+## How good is the level?
+
+LVDVS works out your level from results, with Glicko-1 on the chess.com rapid scale. Rated games against Maia count, and so do games with a clock against people on chess.com. If your chess.com name is known, your public rating there replaces everything older. Practice games, bot games and daily games do not count.
+
+Tested on 19 public players from four countries by hiding their rating and using only results (`node tools/check-rating.mjs`, 2 January 2027):
+
+| Games | Typical error | Real rating inside the range shown |
+|---|---|---|
+| 5 | 154 | 74% |
+| 10 | 83 | 79% |
+| 20 | 49 | 89% |
+| 40 | 31 | 95% |
+
+chess.com pairs players of similar strength, which helps the estimate. Games against Maia were not part of the test.
+
+Other scales come from the [ChessGoals comparison](https://chessgoals.com/rating-comparison/) of July 2026, which starts at 815 chess.com rapid. Below that the line is extended and marked as rough. No FIDE number is shown under 1340.
 
 ## Open a game by link
 
@@ -76,8 +95,12 @@ npx web-ext sign -s extension --channel unlisted
 node tools/build-extension.mjs web-ext-artifacts/<signed>.xpi
 ```
 
+## Lessons
+
+`site/data/unit-1.json` holds the lessons. Positions come from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), picked with `tools/find-positions.mjs`. `npm test` checks that what the coach says about a board is true; `node tools/check-lessons.mjs` has Stockfish look at every position again and takes about 30 seconds.
+
 ## Licence
 
 AGPL-3.0-or-later. Bundled parts keep their own: Stockfish (GPL-3), Maia-3 (GPL-3), the Classic pieces, recoloured from RhosGFX (CC0), chess.js (BSD-2), ONNX Runtime Web (MIT), Geist (OFL).
 
-Stockfish source: https://github.com/nmrugg/stockfish.js. Maia-3 source: https://github.com/CSSLab/maia-platform-frontend.
+Stockfish source: https://github.com/nmrugg/stockfish.js. Maia-3 comes from https://github.com/CSSLab/maia-platform-frontend (GPL-3); its research code at https://github.com/CSSLab/maia3 is AGPL-3.

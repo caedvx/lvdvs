@@ -1,4 +1,5 @@
 import { arrange } from './store.js';
+import { mergeLearn } from './learn.js';
 
 const BASE = 'https://sync.caedvx.com/lvdvs/v1/', STATE = 'lvdvs-sync', BASE_KEY = 'lvdvs-sync-base';
 const SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', MAX = 1_900_000, TRIES = 5;
@@ -55,7 +56,7 @@ export async function open(key, body) {
 
 /* What is shared, and how two copies become one. The order of the copies never matters, so all devices agree. */
 
-export const pack = s => ({ games: s.games, drills: s.drills, progress: s.progress, notes: s.notes, costs: s.costs ?? {}, set: s.set ?? 0, settings: Object.fromEntries(SETTINGS.map(k => [k, s[k]])) });
+export const pack = s => ({ games: s.games, drills: s.drills, progress: s.progress, notes: s.notes, costs: s.costs ?? {}, learn: s.learn ?? {}, set: s.set ?? 0, settings: Object.fromEntries(SETTINGS.map(k => [k, s[k]])) });
 
 const sorted = x => (Array.isArray(x) ? x.map(sorted) : isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])])) : x);
 const text = x => JSON.stringify(sorted(x));
@@ -85,6 +86,8 @@ export function combine(a, b) {
     notes: join(a.notes, b.notes, note),
     // One run lives on one device and only grows. Copies from before costs were counted have none.
     costs: join(a.costs ?? {}, b.costs ?? {}, (x, y) => best(x, y, c => c.usd)),
+    // Copies from before the lessons have none.
+    learn: join(a.learn ?? {}, b.learn ?? {}, mergeLearn),
     set, settings,
   });
 }

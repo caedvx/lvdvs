@@ -16,7 +16,7 @@ export function nextDrill(drills, progress, { theme = null, recent = [], now = D
 }
 
 const KEY = 'lvdvs';
-const EMPTY = { player: '', elo: 500, color: 'w', stop: true, live: 'grades', habit: '', look: '', progress: {}, games: [], drills: [], notes: {}, costs: {}, set: 0, key: '', coached: false, member: '' };
+const EMPTY = { player: '', elo: 500, color: 'w', stop: true, live: 'grades', habit: '', look: '', progress: {}, games: [], drills: [], notes: {}, costs: {}, learn: {}, set: 0, key: '', coached: false, member: '', rated: false, auto: true, anchor: null };
 
 const byDate = (a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.added ?? 0) - (a.added ?? 0) || (a.id < b.id ? 1 : -1);
 

@@ -81,6 +81,7 @@ export function readGame(pgn, player = '') {
   return { id: `${h.Date} ${h.White} ${h.Black} ${moves.length} ${hash(moves.map(toUci).join(''))}`,
     white: tidy(h.White) || 'White', black: tidy(h.Black) || 'Black', date: tidy(h.Date, 10).replaceAll('.', '-'), result: tidy(h.Result, 7), me,
     whiteElo: rating(h.WhiteElo), blackElo: rating(h.BlackElo), timeControl: tidy(h.TimeControl, 20), clocks: readClocks(pgn, moves.length),
+    site: /lichess\.org/i.test(`${h.Site} ${h.Link}`) ? 'lichess' : /chess\.com/i.test(`${h.Site} ${h.Link}`) ? 'chess.com' : null,
     start: moves[0]?.before ?? chess.fen(), moves: moves.map(toUci) };
 }
 
